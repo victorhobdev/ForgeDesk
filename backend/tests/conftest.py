@@ -24,6 +24,9 @@ from app.models.message import Message
 from app.models.project import Project
 
 
+os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://forgedesk:forgedesk@localhost:5432/forgedesk")
+
+
 DEFAULT_DATABASE_NAME = "forgedesk"
 DEFAULT_DATABASE_PORT = 5432
 DEFAULT_DATABASE_USER = "forgedesk"

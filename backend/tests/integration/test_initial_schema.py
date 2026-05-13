@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import os
+from pathlib import Path
+import socket
+import subprocess
+import time
 from uuid import uuid4
 
 import pytest
@@ -27,6 +32,64 @@ async def test_alembic_upgrade_creates_expected_tables(async_engine) -> None:
         )
 
     assert tables == {"projects", "chats", "messages", "executions"}
+
+
+def test_migration_verification_uses_only_initial_schema_revision() -> None:
+    versions_dir = Path(__file__).resolve().parents[2] / "app" / "db" / "migrations" / "versions"
+    version_files = sorted(path.name for path in versions_dir.glob("*.py") if path.name != "__init__.py")
+
+    assert version_files == ["0001_initial_schema.py"]
+
+
+def test_uvicorn_starts_cleanly_with_configured_postgres_database(database_urls) -> None:
+    backend_dir = Path(__file__).resolve().parents[2]
+    port = 9100
+
+    process = subprocess.Popen(
+        [
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        cwd=backend_dir,
+        env={**os.environ, "DATABASE_URL": database_urls["async"]},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+    try:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                stdout, stderr = process.communicate()
+                raise AssertionError(
+                    "uvicorn exited before startup completed."
+                    f"\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                )
+
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.settimeout(0.2)
+                if probe.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+
+            time.sleep(0.2)
+        else:
+            stdout, stderr = process.communicate(timeout=5)
+            raise AssertionError(
+                "uvicorn did not open the expected port within 20 seconds."
+                f"\nstdout:\n{stdout}\nstderr:\n{stderr}"
+            )
+    finally:
+        process.terminate()
+        try:
+            process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate(timeout=5)
 
 
 async def test_initial_schema_has_expected_foreign_keys_and_constraints(async_engine) -> None:
