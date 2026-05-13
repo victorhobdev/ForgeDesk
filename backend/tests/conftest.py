@@ -11,28 +11,109 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
 
 
-DEFAULT_DATABASE_URL = "postgresql+asyncpg://forgedesk:forgedesk@localhost:5432/forgedesk"
+DEFAULT_DATABASE_NAME = "forgedesk"
+DEFAULT_DATABASE_PORT = 5432
+DEFAULT_DATABASE_USER = "forgedesk"
+DEFAULT_DATABASE_PASSWORD = "forgedesk"
+DEFAULT_DATABASE_HOSTS = (
+    "db",
+    "postgres",
+    "host.docker.internal",
+    "host.containers.internal",
+    "127.0.0.1",
+    "localhost",
+)
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
-def _base_database_url() -> URL:
-    raw_url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
-    return make_url(raw_url)
+def _url_with_driver(url: URL, *, drivername: str, database: str | None = None) -> URL:
+    return url.set(drivername=drivername, database=database or url.database)
 
 
-def _sync_database_url(url: URL, *, database: str) -> URL:
-    return url.set(drivername="postgresql+psycopg", database=database)
+def _configured_database_url() -> URL | None:
+    raw_url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
+
+    if raw_url:
+        return make_url(raw_url)
+
+    return None
+
+
+def _host_candidates() -> tuple[str, ...]:
+    configured_hosts = []
+
+    for env_name in ("TEST_DATABASE_HOST", "POSTGRES_HOST", "PGHOST"):
+        value = os.environ.get(env_name)
+        if value:
+            configured_hosts.append(value)
+
+    configured_hosts.extend(DEFAULT_DATABASE_HOSTS)
+
+    unique_hosts: list[str] = []
+    for host in configured_hosts:
+        if host not in unique_hosts:
+            unique_hosts.append(host)
+
+    return tuple(unique_hosts)
+
+
+def _default_database_urls() -> Iterator[URL]:
+    port = int(os.environ.get("POSTGRES_PORT") or os.environ.get("PGPORT") or DEFAULT_DATABASE_PORT)
+    username = os.environ.get("POSTGRES_USER") or os.environ.get("PGUSER") or DEFAULT_DATABASE_USER
+    password = os.environ.get("POSTGRES_PASSWORD") or os.environ.get("PGPASSWORD") or DEFAULT_DATABASE_PASSWORD
+    database = os.environ.get("POSTGRES_DB") or os.environ.get("PGDATABASE") or DEFAULT_DATABASE_NAME
+
+    for host in _host_candidates():
+        yield URL.create(
+            drivername="postgresql+asyncpg",
+            username=username,
+            password=password,
+            host=host,
+            port=port,
+            database=database,
+        )
+
+
+def _candidate_database_urls() -> tuple[URL, ...]:
+    configured_url = _configured_database_url()
+    if configured_url is not None:
+        return (configured_url,)
+
+    return tuple(_default_database_urls())
+
+
+def _connectable_database_url() -> URL:
+    attempts: list[str] = []
+
+    for candidate in _candidate_database_urls():
+        admin_engine = create_engine(
+            _url_with_driver(candidate, drivername="postgresql+psycopg", database="postgres"),
+            isolation_level="AUTOCOMMIT",
+            future=True,
+        )
+
+        try:
+            with admin_engine.connect():
+                return _url_with_driver(candidate, drivername="postgresql+asyncpg")
+        except OperationalError as exc:
+            attempts.append(f"{candidate.render_as_string(hide_password=True)} -> {exc}")
+        finally:
+            admin_engine.dispose()
+
+    joined_attempts = "\n".join(attempts)
+    raise RuntimeError(f"Unable to connect to PostgreSQL for integration tests. Attempts:\n{joined_attempts}")
 
 
 @pytest.fixture(scope="session")
 def database_urls() -> Iterator[dict[str, str]]:
-    base_url = _base_database_url()
+    base_url = _connectable_database_url()
     database_name = f"forgedesk_test_{uuid4().hex}"
     admin_engine = create_engine(
-        _sync_database_url(base_url, database="postgres"),
+        _url_with_driver(base_url, drivername="postgresql+psycopg", database="postgres"),
         isolation_level="AUTOCOMMIT",
         future=True,
     )
@@ -43,7 +124,7 @@ def database_urls() -> Iterator[dict[str, str]]:
     try:
         yield {
             "async": str(base_url.set(database=database_name)),
-            "sync": str(_sync_database_url(base_url, database=database_name)),
+            "sync": str(_url_with_driver(base_url, drivername="postgresql+psycopg", database=database_name)),
         }
     finally:
         with admin_engine.connect() as connection:
