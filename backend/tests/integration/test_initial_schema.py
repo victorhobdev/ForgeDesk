@@ -147,3 +147,128 @@ async def test_initial_schema_supports_round_trip_persistence_and_unique_host_pa
     assert persisted_project.executions[0].finished_at is None
     assert persisted_project.executions[0].final_summary is None
     assert persisted_project.executions[0].error_message is None
+
+
+async def test_execution_constraints_reject_mismatched_chat_project_and_invalid_mode_or_status(db_session) -> None:
+    project = Project(
+        name="Primary",
+        host_path=f"/tmp/forge-primary-{uuid4().hex}",
+        container_path="/workspace/primary",
+    )
+    other_project = Project(
+        name="Secondary",
+        host_path=f"/tmp/forge-secondary-{uuid4().hex}",
+        container_path="/workspace/secondary",
+    )
+    chat = Chat(project=project, title="Primary chat")
+
+    db_session.add_all([project, other_project, chat])
+    await db_session.commit()
+
+    mismatched_execution = Execution(
+        chat_id=chat.id,
+        project_id=other_project.id,
+        swe_execution_id=None,
+        mode="safe_run",
+        goal="Mismatch project ownership",
+        status="created",
+        model="omniroute/cx/gpt-5.4",
+        config_json={"runtime": "open_code"},
+    )
+    db_session.add(mismatched_execution)
+
+    with pytest.raises(IntegrityError):
+        await db_session.commit()
+
+    await db_session.rollback()
+
+    invalid_mode_execution = Execution(
+        chat_id=chat.id,
+        project_id=project.id,
+        swe_execution_id=None,
+        mode="plan",
+        goal="Reject unsupported mode",
+        status="created",
+        model="omniroute/cx/gpt-5.4",
+        config_json={"runtime": "open_code"},
+    )
+    db_session.add(invalid_mode_execution)
+
+    with pytest.raises(IntegrityError):
+        await db_session.commit()
+
+    await db_session.rollback()
+
+    invalid_status_execution = Execution(
+        chat_id=chat.id,
+        project_id=project.id,
+        swe_execution_id=None,
+        mode="safe_run",
+        goal="Reject unsupported status",
+        status="pending",
+        model="omniroute/cx/gpt-5.4",
+        config_json={"runtime": "open_code"},
+    )
+    db_session.add(invalid_status_execution)
+
+    with pytest.raises(IntegrityError):
+        await db_session.commit()
+
+    await db_session.rollback()
+
+
+async def test_execution_partial_unique_index_allows_only_one_active_execution_per_chat(db_session) -> None:
+    project = Project(
+        name="ForgeDesk",
+        host_path=f"/tmp/forge-active-{uuid4().hex}",
+        container_path="/workspace/forge",
+    )
+    chat = Chat(project=project, title="Active execution guard")
+    db_session.add_all([project, chat])
+    await db_session.commit()
+
+    first_active_execution = Execution(
+        chat_id=chat.id,
+        project_id=project.id,
+        swe_execution_id=None,
+        mode="safe_run",
+        goal="First active execution",
+        status="created",
+        model="omniroute/cx/gpt-5.4",
+        config_json={"runtime": "open_code"},
+    )
+    db_session.add(first_active_execution)
+    await db_session.commit()
+
+    second_active_execution = Execution(
+        chat_id=chat.id,
+        project_id=project.id,
+        swe_execution_id=None,
+        mode="safe_run",
+        goal="Second active execution",
+        status="running",
+        model="omniroute/cx/gpt-5.4",
+        config_json={"runtime": "open_code"},
+    )
+    db_session.add(second_active_execution)
+
+    with pytest.raises(IntegrityError):
+        await db_session.commit()
+
+    await db_session.rollback()
+
+    completed_execution = Execution(
+        chat_id=chat.id,
+        project_id=project.id,
+        swe_execution_id=None,
+        mode="safe_run",
+        goal="Completed execution remains allowed",
+        status="completed",
+        model="omniroute/cx/gpt-5.4",
+        config_json={"runtime": "open_code"},
+    )
+    db_session.add(completed_execution)
+    await db_session.commit()
+
+    executions = (await db_session.scalars(select(Execution).where(Execution.chat_id == chat.id))).all()
+    assert {execution.status for execution in executions} == {"created", "completed"}
