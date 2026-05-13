@@ -34,6 +34,26 @@ async def test_health_returns_exact_aggregated_shape() -> None:
 
 
 @pytest.mark.asyncio
+async def test_health_returns_disabled_shape_when_checks_disabled() -> None:
+    client = SweAfClient(
+        settings=Settings(
+            database_url="postgresql+asyncpg://user:pass@localhost/db",
+            swe_health_enabled=False,
+        )
+    )
+
+    payload = await client.health()
+
+    assert payload == {
+        "status": "disabled",
+        "detail": "SWE health checks disabled by configuration.",
+        "control_plane": {"status": "disabled", "detail": "SWE health checks disabled by configuration."},
+        "planner": {"status": "disabled", "detail": "SWE health checks disabled by configuration."},
+        "fast": {"status": "disabled", "detail": "SWE health checks disabled by configuration."},
+    }
+
+
+@pytest.mark.asyncio
 async def test_health_maps_dependency_errors() -> None:
     async def handler(request: httpx.Request) -> httpx.Response:
         if request.url.port == 8080:
@@ -52,6 +72,29 @@ async def test_health_maps_dependency_errors() -> None:
         "detail": "One or more SWE-AF dependencies are unavailable.",
         "control_plane": {"status": "error", "detail": "HTTP 503"},
         "planner": {"status": "ok", "detail": None},
+        "fast": {"status": "ok", "detail": None},
+    }
+
+
+@pytest.mark.asyncio
+async def test_health_maps_http_client_errors_to_dependency_detail() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 8003:
+            raise httpx.ConnectError("planner offline", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    client = SweAfClient(
+        settings=_settings(),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+
+    payload = await client.health()
+
+    assert payload == {
+        "status": "error",
+        "detail": "One or more SWE-AF dependencies are unavailable.",
+        "control_plane": {"status": "ok", "detail": None},
+        "planner": {"status": "error", "detail": "planner offline"},
         "fast": {"status": "ok", "detail": None},
     }
 

@@ -136,6 +136,167 @@ async def test_post_executions_returns_409_for_duplicate_active_execution(
 
 
 @pytest.mark.asyncio
+async def test_post_executions_rejects_invalid_public_mode_at_schema_boundary(
+    api_client,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _, _ = api_client
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    project, chat = await _create_project_and_chat(client, tmp_path)
+
+    response = await client.post(
+        "/executions",
+        json={
+            "chat_id": chat["id"],
+            "project_id": project["id"],
+            "mode": "fast_run",
+            "goal": "Reject unsupported mode",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_post_executions_returns_409_for_chat_project_mismatch(
+    api_client,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _, _ = api_client
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    first_project, chat = await _create_project_and_chat(client, tmp_path)
+
+    other_repo = tmp_path / "other-project-repo"
+    (other_repo / ".git").mkdir(parents=True)
+    second_project_response = await client.post(
+        "/projects",
+        json={
+            "name": "Other Project",
+            "host_path": str(other_repo),
+            "container_path": "/workspace/other-project",
+        },
+    )
+    assert second_project_response.status_code == 201
+    second_project = second_project_response.json()
+
+    response = await client.post(
+        "/executions",
+        json={
+            "chat_id": chat["id"],
+            "project_id": second_project["id"],
+            "mode": "safe_run",
+            "goal": "Mismatch",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "code": "conflict",
+        "detail": "chat does not belong to the specified project.",
+    }
+
+
+@pytest.mark.asyncio
+async def test_post_message_without_execution_returns_null_execution_and_persists_message(
+    api_client,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _, fake_client = api_client
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    _, chat = await _create_project_and_chat(client, tmp_path)
+
+    response = await client.post(
+        f"/chats/{chat['id']}/messages",
+        json={
+            "role": "user",
+            "content": "Persist message only.",
+            "create_execution": False,
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["message"]["content"] == "Persist message only."
+    assert body["execution"] is None
+    assert fake_client.create_calls == []
+
+
+@pytest.mark.asyncio
+async def test_post_message_rejects_create_execution_without_execution_payload(
+    api_client,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _, _ = api_client
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    _, chat = await _create_project_and_chat(client, tmp_path)
+
+    response = await client.post(
+        f"/chats/{chat['id']}/messages",
+        json={
+            "role": "user",
+            "content": "Need execution",
+            "create_execution": True,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_post_message_rejects_execution_payload_when_create_execution_false(
+    api_client,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _, _ = api_client
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    _, chat = await _create_project_and_chat(client, tmp_path)
+
+    response = await client.post(
+        f"/chats/{chat['id']}/messages",
+        json={
+            "role": "user",
+            "content": "Do not execute",
+            "create_execution": False,
+            "execution": {"mode": "safe_run"},
+        },
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_post_message_rejects_non_user_role_even_with_execution_request(
+    api_client,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _, _ = api_client
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    _, chat = await _create_project_and_chat(client, tmp_path)
+
+    response = await client.post(
+        f"/chats/{chat['id']}/messages",
+        json={
+            "role": "assistant",
+            "content": "I should be rejected",
+            "create_execution": True,
+            "execution": {"mode": "safe_run"},
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "validation_error",
+        "detail": "role must be 'user' for public message creation.",
+    }
+
+
+@pytest.mark.asyncio
 async def test_refresh_execution_updates_status_remote_summary_error_and_finished_at(
     api_client,
     tmp_path: Path,

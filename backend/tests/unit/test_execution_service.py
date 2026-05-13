@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from app.core.config import Settings
-from app.core.errors import ConflictError, ExternalServiceError
+from app.core.errors import ConflictError, ExternalServiceError, NotFoundError
 from app.models.chat import Chat
 from app.models.execution import Execution
 from app.models.project import Project
@@ -109,6 +109,71 @@ async def test_create_execution_rejects_second_active_execution(memory_db_sessio
 
 
 @pytest.mark.asyncio
+async def test_create_execution_returns_not_found_when_chat_missing(memory_db_session) -> None:
+    project = Project(name="ForgeDesk", host_path="/tmp/project-missing-chat", container_path="/workspace/project-missing-chat")
+    memory_db_session.add(project)
+    await memory_db_session.commit()
+
+    service = ExecutionService(swe_af_client=FakeSweAfClient(), settings=Settings(database_url="postgresql+asyncpg://user:pass@localhost/db"))
+
+    with pytest.raises(NotFoundError, match="chat not found:"):
+        await service.create_execution(
+            memory_db_session,
+            chat_id=uuid4(),
+            project_id=project.id,
+            mode=ExecutionMode.SAFE_RUN,
+            goal="Missing chat",
+            model=None,
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_execution_returns_not_found_when_project_missing(memory_db_session) -> None:
+    project = Project(name="ForgeDesk", host_path="/tmp/project-missing-project", container_path="/workspace/project-missing-project")
+    memory_db_session.add(project)
+    await memory_db_session.commit()
+    chat = Chat(project_id=project.id, title="Main")
+    memory_db_session.add(chat)
+    await memory_db_session.commit()
+
+    service = ExecutionService(swe_af_client=FakeSweAfClient(), settings=Settings(database_url="postgresql+asyncpg://user:pass@localhost/db"))
+
+    with pytest.raises(NotFoundError, match="project not found:"):
+        await service.create_execution(
+            memory_db_session,
+            chat_id=chat.id,
+            project_id=uuid4(),
+            mode=ExecutionMode.SAFE_RUN,
+            goal="Missing project",
+            model=None,
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_execution_rejects_chat_project_mismatch(memory_db_session) -> None:
+    first_project = Project(name="ForgeDesk A", host_path="/tmp/project-e", container_path="/workspace/project-e")
+    second_project = Project(name="ForgeDesk B", host_path="/tmp/project-f", container_path="/workspace/project-f")
+    memory_db_session.add(first_project)
+    memory_db_session.add(second_project)
+    await memory_db_session.commit()
+    chat = Chat(project_id=first_project.id, title="Main")
+    memory_db_session.add(chat)
+    await memory_db_session.commit()
+
+    service = ExecutionService(swe_af_client=FakeSweAfClient(), settings=Settings(database_url="postgresql+asyncpg://user:pass@localhost/db"))
+
+    with pytest.raises(ConflictError, match="chat does not belong to the specified project."):
+        await service.create_execution(
+            memory_db_session,
+            chat_id=chat.id,
+            project_id=second_project.id,
+            mode=ExecutionMode.SAFE_RUN,
+            goal="Mismatch",
+            model=None,
+        )
+
+
+@pytest.mark.asyncio
 async def test_create_execution_persists_failed_row_on_remote_failure(memory_db_session) -> None:
     project = Project(name="ForgeDesk", host_path="/tmp/project-b", container_path="/workspace/project-b")
     memory_db_session.add(project)
@@ -200,6 +265,35 @@ async def test_refresh_execution_persists_remote_status_summary_error_and_finish
     assert refreshed.final_summary == "Done"
     assert refreshed.error_message == "warning retained"
     assert refreshed.finished_at is not None
+
+
+@pytest.mark.asyncio
+async def test_create_execution_allows_missing_remote_id_and_persists_local_row(memory_db_session) -> None:
+    project = Project(name="ForgeDesk", host_path="/tmp/project-g", container_path="/workspace/project-g", default_model=None)
+    memory_db_session.add(project)
+    await memory_db_session.commit()
+    chat = Chat(project_id=project.id, title="Main")
+    memory_db_session.add(chat)
+    await memory_db_session.commit()
+
+    fake_client = FakeSweAfClient(create_response={"status": "submitted"})
+    service = ExecutionService(
+        swe_af_client=fake_client,
+        settings=Settings(database_url="postgresql+asyncpg://user:pass@localhost/db", default_model="omniroute/cx/gpt-5.4"),
+    )
+
+    execution = await service.create_execution(
+        memory_db_session,
+        chat_id=chat.id,
+        project_id=project.id,
+        mode=ExecutionMode.SAFE_RUN,
+        goal="No remote id yet",
+        model=None,
+    )
+
+    assert execution.status == ExecutionStatus.SUBMITTED.value
+    assert execution.swe_execution_id is None
+    assert execution.remote_payload_json == {"status": "submitted"}
 
 
 @pytest.mark.asyncio
