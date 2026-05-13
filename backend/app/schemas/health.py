@@ -1,0 +1,1 @@
+"""Health schema scaffold."""
