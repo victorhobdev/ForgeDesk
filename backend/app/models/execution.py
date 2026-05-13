@@ -77,5 +77,5 @@ class Execution(Base):
         onupdate=utcnow,
     )
 
-    chat: Mapped[Chat] = relationship(back_populates="executions")
-    project: Mapped[Project] = relationship(back_populates="executions")
+    chat: Mapped[Chat] = relationship(back_populates="executions", foreign_keys=[chat_id])
+    project: Mapped[Project] = relationship(back_populates="executions", foreign_keys=[project_id])

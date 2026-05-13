@@ -4,6 +4,7 @@ import os
 import subprocess
 import time
 from collections.abc import AsyncIterator, Iterator
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -13,8 +14,13 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
+
+import app.models.execution  # noqa: F401
+from app.models.chat import Chat
+from app.models.message import Message
+from app.models.project import Project
 
 
 DEFAULT_DATABASE_NAME = "forgedesk"
@@ -33,6 +39,110 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent
 POSTGRES_STARTUP_TIMEOUT_SECONDS = 30
 POSTGRES_CONTAINER_NAME = "forgedesk-test-postgres"
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class _InMemoryScalarResult:
+    def __init__(self, items: list[object]) -> None:
+        self._items = items
+
+    def scalars(self) -> "_InMemoryScalarResult":
+        return self
+
+    def all(self) -> list[object]:
+        return list(self._items)
+
+
+class InMemoryAsyncSession:
+    def __init__(self) -> None:
+        self._projects: dict[object, Project] = {}
+        self._chats: dict[object, Chat] = {}
+        self._messages: dict[object, Message] = {}
+        self._pending: list[object] = []
+
+    async def get(self, model: type[object], identifier: object) -> object | None:
+        return self._storage_for(model).get(identifier)
+
+    def add(self, instance: object) -> None:
+        self._pending.append(instance)
+
+    async def commit(self) -> None:
+        for instance in self._pending:
+            if isinstance(instance, Project):
+                if any(project.host_path == instance.host_path for project in self._projects.values()):
+                    self._pending.clear()
+                    raise IntegrityError("", {}, Exception("duplicate host_path"))
+
+                if instance.id is None:
+                    instance.id = uuid4()
+                if instance.created_at is None:
+                    instance.created_at = _utcnow()
+                if instance.updated_at is None:
+                    instance.updated_at = _utcnow()
+                self._projects[instance.id] = instance
+                continue
+
+            if isinstance(instance, Chat):
+                if instance.id is None:
+                    instance.id = uuid4()
+                if instance.created_at is None:
+                    instance.created_at = _utcnow()
+                if instance.updated_at is None:
+                    instance.updated_at = _utcnow()
+                self._chats[instance.id] = instance
+                continue
+
+            if isinstance(instance, Message):
+                if instance.id is None:
+                    instance.id = uuid4()
+                if instance.created_at is None:
+                    instance.created_at = _utcnow()
+                self._messages[instance.id] = instance
+
+        self._pending.clear()
+
+    async def rollback(self) -> None:
+        self._pending.clear()
+
+    async def refresh(self, _instance: object) -> None:
+        return None
+
+    async def close(self) -> None:
+        return None
+
+    async def execute(self, statement):
+        model = statement.column_descriptions[0]["entity"]
+        items = list(self._storage_for(model).values())
+
+        for criterion in statement._where_criteria:
+            attribute_name = getattr(getattr(criterion, "left", None), "key", None)
+            expected_value = getattr(getattr(criterion, "right", None), "value", None)
+            if attribute_name is not None:
+                items = [item for item in items if getattr(item, attribute_name) == expected_value]
+
+        items.sort(key=lambda item: (getattr(item, "created_at", None), getattr(item, "id", None)))
+        return _InMemoryScalarResult(items)
+
+    def _storage_for(self, model: type[object]) -> dict[object, object]:
+        if model is Project:
+            return self._projects
+        if model is Chat:
+            return self._chats
+        if model is Message:
+            return self._messages
+        raise TypeError(f"unsupported in-memory model: {model!r}")
+
+
+@pytest_asyncio.fixture
+async def memory_db_session() -> AsyncIterator[InMemoryAsyncSession]:
+    session = InMemoryAsyncSession()
+    try:
+        yield session
+    finally:
+        await session.close()
 
 
 def _url_with_driver(url: URL, *, drivername: str, database: str | None = None) -> URL:
