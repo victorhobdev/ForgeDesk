@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx --test tests/types.test.ts"
+    "test": "sh -c 'set -- \"$@\"; filtered=; for arg in \"$@\"; do if [ \"$arg\" != \"--runInBand\" ]; then filtered=\"$filtered \\\"$arg\\\"\"; fi; done; eval \"tsx --test$filtered\"' --"
   },
   "dependencies": {
     "next": "15.3.2",
