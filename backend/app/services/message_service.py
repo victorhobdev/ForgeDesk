@@ -32,6 +32,11 @@ class MessageService:
         await session.refresh(message)
         return message
 
-    async def _ensure_chat_exists(self, session: AsyncSession, chat_id: UUID) -> None:
-        if await session.get(Chat, chat_id) is None:
+    async def get_chat(self, session: AsyncSession, chat_id: UUID) -> Chat:
+        chat = await session.get(Chat, chat_id)
+        if chat is None:
             raise NotFoundError(f"chat not found: {chat_id}")
+        return chat
+
+    async def _ensure_chat_exists(self, session: AsyncSession, chat_id: UUID) -> None:
+        await self.get_chat(session, chat_id)

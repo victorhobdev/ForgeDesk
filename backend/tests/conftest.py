@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionm
 
 import app.models.execution  # noqa: F401
 from app.models.chat import Chat
+from app.models.execution import ACTIVE_EXECUTION_STATUSES, Execution
 from app.models.message import Message
 from app.models.project import Project
 
@@ -61,6 +62,7 @@ class InMemoryAsyncSession:
         self._projects: dict[object, Project] = {}
         self._chats: dict[object, Chat] = {}
         self._messages: dict[object, Message] = {}
+        self._executions: dict[object, Execution] = {}
         self._pending: list[object] = []
 
     async def get(self, model: type[object], identifier: object) -> object | None:
@@ -101,6 +103,25 @@ class InMemoryAsyncSession:
                 if instance.created_at is None:
                     instance.created_at = _utcnow()
                 self._messages[instance.id] = instance
+                continue
+
+            if isinstance(instance, Execution):
+                active_for_chat = [
+                    execution
+                    for execution in self._executions.values()
+                    if execution.chat_id == instance.chat_id and execution.status in ACTIVE_EXECUTION_STATUSES
+                ]
+                if instance.status in ACTIVE_EXECUTION_STATUSES and active_for_chat:
+                    self._pending.clear()
+                    raise IntegrityError("", {}, Exception("duplicate active execution"))
+
+                if instance.id is None:
+                    instance.id = uuid4()
+                if instance.created_at is None:
+                    instance.created_at = _utcnow()
+                if instance.updated_at is None:
+                    instance.updated_at = _utcnow()
+                self._executions[instance.id] = instance
 
         self._pending.clear()
 
@@ -110,6 +131,15 @@ class InMemoryAsyncSession:
     async def refresh(self, _instance: object) -> None:
         return None
 
+    async def flush(self) -> None:
+        for instance in self._pending:
+            if getattr(instance, "id", None) is None:
+                instance.id = uuid4()
+            if getattr(instance, "created_at", None) is None:
+                instance.created_at = _utcnow()
+            if hasattr(instance, "updated_at") and getattr(instance, "updated_at", None) is None:
+                instance.updated_at = _utcnow()
+
     async def close(self) -> None:
         return None
 
@@ -118,12 +148,24 @@ class InMemoryAsyncSession:
         items = list(self._storage_for(model).values())
 
         for criterion in statement._where_criteria:
+            operator_name = getattr(getattr(criterion, "operator", None), "__name__", "")
             attribute_name = getattr(getattr(criterion, "left", None), "key", None)
-            expected_value = getattr(getattr(criterion, "right", None), "value", None)
-            if attribute_name is not None:
+
+            if attribute_name is None:
+                continue
+
+            if operator_name == "eq":
+                expected_value = getattr(getattr(criterion, "right", None), "value", None)
                 items = [item for item in items if getattr(item, attribute_name) == expected_value]
+                continue
+
+            if operator_name == "in_op":
+                expected_values = tuple(getattr(getattr(criterion, "right", None), "value", ()) or ())
+                items = [item for item in items if getattr(item, attribute_name) in expected_values]
 
         items.sort(key=lambda item: (getattr(item, "created_at", None), getattr(item, "id", None)))
+        if model is Execution and statement._order_by_clauses:
+            items.sort(key=lambda item: (getattr(item, "created_at", None), getattr(item, "id", None)), reverse=True)
         return _InMemoryScalarResult(items)
 
     def _storage_for(self, model: type[object]) -> dict[object, object]:
@@ -133,6 +175,8 @@ class InMemoryAsyncSession:
             return self._chats
         if model is Message:
             return self._messages
+        if model is Execution:
+            return self._executions
         raise TypeError(f"unsupported in-memory model: {model!r}")
 
 

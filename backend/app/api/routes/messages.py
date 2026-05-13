@@ -5,13 +5,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.schemas.common import ErrorResponse
+from app.schemas.execution import ExecutionResponse
 from app.schemas.message import CreateMessageRequest, CreateMessageResponse, MessageResponse
+from app.services.execution_service import ExecutionService
 from app.services.message_service import MessageService
 
 
 router = APIRouter(tags=["messages"])
 
 message_service = MessageService()
+
+
+def get_execution_service() -> ExecutionService:
+    return ExecutionService()
 
 
 @router.get(
@@ -36,7 +42,18 @@ async def create_message(
     session: AsyncSession = Depends(get_session),
 ) -> CreateMessageResponse:
     message = await message_service.create_message(session, chat_id, payload)
+    execution = None
+    if payload.create_execution:
+        chat = await message_service.get_chat(session, chat_id)
+        execution = await get_execution_service().create_execution(
+            session,
+            chat_id=chat.id,
+            project_id=chat.project_id,
+            mode=payload.execution.mode,
+            goal=payload.content,
+            model=payload.execution.model,
+        )
     return CreateMessageResponse(
         message=MessageResponse.model_validate(message, from_attributes=True),
-        execution=None,
+        execution=ExecutionResponse.model_validate(execution, from_attributes=True) if execution is not None else None,
     )
