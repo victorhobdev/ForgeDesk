@@ -1,0 +1,1 @@
+"""Message schema scaffold."""

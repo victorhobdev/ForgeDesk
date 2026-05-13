@@ -2,6 +2,9 @@
 .worktrees/
 .env
 .env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.local.example
 .DS_Store
 
 # Node.js / Next.js
@@ -21,8 +24,12 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.egg-info/
 .venv/
 venv/
+
+# Local install outputs
+frontend/package-lock.json
 
 # Build artifacts
 build/
