@@ -32,6 +32,7 @@ DEFAULT_DATABASE_HOSTS = (
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_DIR.parent
 POSTGRES_STARTUP_TIMEOUT_SECONDS = 30
+POSTGRES_CONTAINER_NAME = "forgedesk-test-postgres"
 
 
 def _url_with_driver(url: URL, *, drivername: str, database: str | None = None) -> URL:
@@ -107,14 +108,66 @@ def _docker_compose_command() -> list[str] | None:
     return None
 
 
-def _start_postgres_service() -> bool:
-    compose_command = _docker_compose_command()
-    if compose_command is None:
-        return False
-
+def _docker_command() -> list[str] | None:
     try:
         subprocess.run(
-            [*compose_command, "up", "-d", "db"],
+            ["docker", "version"],
+            check=True,
+            cwd=REPO_ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return None
+
+    return ["docker"]
+
+
+def _start_postgres_container() -> bool:
+    docker_command = _docker_command()
+    if docker_command is None:
+        return False
+
+    port = str(os.environ.get("POSTGRES_PORT") or os.environ.get("PGPORT") or DEFAULT_DATABASE_PORT)
+    username = os.environ.get("POSTGRES_USER") or os.environ.get("PGUSER") or DEFAULT_DATABASE_USER
+    password = os.environ.get("POSTGRES_PASSWORD") or os.environ.get("PGPASSWORD") or DEFAULT_DATABASE_PASSWORD
+    database = os.environ.get("POSTGRES_DB") or os.environ.get("PGDATABASE") or DEFAULT_DATABASE_NAME
+
+    try:
+        inspect_result = subprocess.run(
+            [*docker_command, "container", "inspect", POSTGRES_CONTAINER_NAME],
+            check=False,
+            cwd=REPO_ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if inspect_result.returncode == 0:
+            subprocess.run(
+                [*docker_command, "start", POSTGRES_CONTAINER_NAME],
+                check=True,
+                cwd=REPO_ROOT,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+
+        subprocess.run(
+            [
+                *docker_command,
+                "run",
+                "--name",
+                POSTGRES_CONTAINER_NAME,
+                "-e",
+                f"POSTGRES_DB={database}",
+                "-e",
+                f"POSTGRES_USER={username}",
+                "-e",
+                f"POSTGRES_PASSWORD={password}",
+                "-p",
+                f"{port}:5432",
+                "-d",
+                "postgres:16-alpine",
+            ],
             check=True,
             cwd=REPO_ROOT,
             stdout=subprocess.DEVNULL,
@@ -124,6 +177,24 @@ def _start_postgres_service() -> bool:
         return False
 
     return True
+
+
+def _start_postgres_service() -> bool:
+    compose_command = _docker_compose_command()
+    if compose_command is not None:
+        try:
+            subprocess.run(
+                [*compose_command, "up", "-d", "db"],
+                check=True,
+                cwd=REPO_ROOT,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+        except subprocess.CalledProcessError:
+            pass
+
+    return _start_postgres_container()
 
 
 def _try_connectable_database_url() -> URL | None:
@@ -175,7 +246,10 @@ def _connectable_database_url() -> URL:
         finally:
             admin_engine.dispose()
 
-    compose_hint = " Attempted to start the repo's docker-compose 'db' service." if started_postgres else " Docker Compose was not available to start the repo's 'db' service."
+    if started_postgres:
+        compose_hint = " Attempted to start PostgreSQL for integration tests."
+    else:
+        compose_hint = " Docker Compose and direct Docker provisioning were not available to start PostgreSQL for integration tests."
     joined_attempts = "\n".join(attempts)
     raise RuntimeError(
         "Unable to connect to PostgreSQL for integration tests."
