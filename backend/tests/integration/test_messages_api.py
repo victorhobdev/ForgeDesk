@@ -85,6 +85,33 @@ async def test_messages_create_rejects_non_user_role(
 
 
 @pytest.mark.asyncio
+async def test_messages_create_persists_public_user_message(
+    api_client: AsyncClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    chat = await _create_chat(api_client, tmp_path)
+
+    response = await api_client.post(
+        f"/chats/{chat['id']}/messages",
+        json={"role": "user", "content": "Hello from QA", "create_execution": False},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["execution"] is None
+    assert response.json()["message"]["chat_id"] == chat["id"]
+    assert response.json()["message"]["role"] == "user"
+    assert response.json()["message"]["content"] == "Hello from QA"
+
+    list_response = await api_client.get(f"/chats/{chat['id']}/messages")
+
+    assert list_response.status_code == 200
+    assert [message["content"] for message in list_response.json()] == ["Hello from QA"]
+    assert [message["role"] for message in list_response.json()] == ["user"]
+
+
+@pytest.mark.asyncio
 async def test_messages_create_and_list_orders_by_created_at_then_id(
     api_client: AsyncClient,
     db_session: AsyncSession,
