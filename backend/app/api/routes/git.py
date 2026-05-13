@@ -1,1 +1,4 @@
-"""Git route scaffold."""
+from fastapi import APIRouter
+
+
+router = APIRouter(tags=["git"])
