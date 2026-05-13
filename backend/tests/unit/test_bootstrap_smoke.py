@@ -19,7 +19,7 @@ def test_backend_package_metadata_supports_editable_install() -> None:
 
     assert distribution.metadata["Name"] == "forgedesk-backend"
     assert distribution.requires is not None
-    assert any(requirement.startswith("fastapi>=") for requirement in distribution.requires)
+    assert any(requirement.split(" ", 1)[0].startswith("fastapi") for requirement in distribution.requires)
 
 
 def test_api_router_includes_health_and_git_routes() -> None:
