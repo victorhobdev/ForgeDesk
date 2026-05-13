@@ -5,9 +5,8 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.core.config import get_settings
@@ -15,11 +14,12 @@ from app.main import app
 from app.models.message import Message
 
 
-@pytest.fixture
-async def api_client(db_session: AsyncSession):
+@pytest_asyncio.fixture
+async def api_client(memory_db_session, monkeypatch: pytest.MonkeyPatch):
     async def override_get_session():
-        yield db_session
+        yield memory_db_session
 
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test_db")
     get_settings.cache_clear()
     app.dependency_overrides[get_session] = override_get_session
 
@@ -114,13 +114,13 @@ async def test_messages_create_persists_public_user_message(
 @pytest.mark.asyncio
 async def test_messages_create_and_list_orders_by_created_at_then_id(
     api_client: AsyncClient,
-    db_session: AsyncSession,
+    memory_db_session,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
     chat = await _create_chat(api_client, tmp_path)
-    chat_id = UUID(chat["id"])
+    chat_id = chat["id"]
 
     first_response = await api_client.post(
         f"/chats/{chat_id}/messages",
@@ -138,16 +138,17 @@ async def test_messages_create_and_list_orders_by_created_at_then_id(
     second_message = second_response.json()["message"]
 
     shared_timestamp = datetime(2024, 1, 1, tzinfo=timezone.utc)
-    ordered_ids = sorted((UUID(first_message["id"]), UUID(second_message["id"])))
-    await db_session.execute(
-        update(Message)
-        .where(Message.id.in_([UUID(first_message["id"]), UUID(second_message["id"])]))
-        .values(created_at=shared_timestamp)
-    )
-    await db_session.commit()
+    first_model = await memory_db_session.get(Message, UUID(first_message["id"]))
+    second_model = await memory_db_session.get(Message, UUID(second_message["id"]))
+    assert first_model is not None
+    assert second_model is not None
+    first_model.created_at = shared_timestamp
+    second_model.created_at = shared_timestamp
+
+    ordered_ids = sorted((first_message["id"], second_message["id"]))
 
     list_response = await api_client.get(f"/chats/{chat_id}/messages")
 
     assert list_response.status_code == 200
-    listed_ids = [UUID(message["id"]) for message in list_response.json()]
+    listed_ids = [message["id"] for message in list_response.json()]
     assert listed_ids == ordered_ids

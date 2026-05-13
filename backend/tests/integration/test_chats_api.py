@@ -5,9 +5,8 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.core.config import get_settings
@@ -15,11 +14,12 @@ from app.main import app
 from app.models.chat import Chat
 
 
-@pytest.fixture
-async def api_client(db_session: AsyncSession):
+@pytest_asyncio.fixture
+async def api_client(memory_db_session, monkeypatch: pytest.MonkeyPatch):
     async def override_get_session():
-        yield db_session
+        yield memory_db_session
 
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test_db")
     get_settings.cache_clear()
     app.dependency_overrides[get_session] = override_get_session
 
@@ -59,13 +59,13 @@ async def test_chats_missing_project_returns_canonical_404(api_client: AsyncClie
 @pytest.mark.asyncio
 async def test_chats_create_and_list_orders_by_created_at_then_id(
     api_client: AsyncClient,
-    db_session: AsyncSession,
+    memory_db_session,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
     project = await _create_project(api_client, tmp_path)
-    project_id = UUID(project["id"])
+    project_id = project["id"]
 
     first_response = await api_client.post(f"/projects/{project_id}/chats", json={"title": "Beta"})
     second_response = await api_client.post(f"/projects/{project_id}/chats", json={"title": "Alpha"})
@@ -77,16 +77,17 @@ async def test_chats_create_and_list_orders_by_created_at_then_id(
     second_chat = second_response.json()
 
     shared_timestamp = datetime(2024, 1, 1, tzinfo=timezone.utc)
-    ordered_ids = sorted((UUID(first_chat["id"]), UUID(second_chat["id"])))
-    await db_session.execute(
-        update(Chat)
-        .where(Chat.id.in_([UUID(first_chat["id"]), UUID(second_chat["id"])]))
-        .values(created_at=shared_timestamp)
-    )
-    await db_session.commit()
+    first_model = await memory_db_session.get(Chat, UUID(first_chat["id"]))
+    second_model = await memory_db_session.get(Chat, UUID(second_chat["id"]))
+    assert first_model is not None
+    assert second_model is not None
+    first_model.created_at = shared_timestamp
+    second_model.created_at = shared_timestamp
+
+    ordered_ids = sorted((first_chat["id"], second_chat["id"]))
 
     list_response = await api_client.get(f"/projects/{project_id}/chats")
 
     assert list_response.status_code == 200
-    listed_ids = [UUID(chat["id"]) for chat in list_response.json()]
+    listed_ids = [chat["id"] for chat in list_response.json()]
     assert listed_ids == ordered_ids

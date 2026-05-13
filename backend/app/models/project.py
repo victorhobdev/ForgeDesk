@@ -41,5 +41,6 @@ class Project(Base):
     chats: Mapped[list[Chat]] = relationship(back_populates="project", order_by="Chat.created_at")
     executions: Mapped[list[Execution]] = relationship(
         back_populates="project",
+        foreign_keys="Execution.project_id",
         order_by="Execution.created_at",
     )

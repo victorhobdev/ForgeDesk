@@ -3,19 +3,20 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.core.config import get_settings
 from app.main import app
 
 
-@pytest.fixture
-async def api_client(db_session: AsyncSession):
+@pytest_asyncio.fixture
+async def api_client(memory_db_session, monkeypatch: pytest.MonkeyPatch):
     async def override_get_session():
-        yield db_session
+        yield memory_db_session
 
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test_db")
     get_settings.cache_clear()
     app.dependency_overrides[get_session] = override_get_session
 
