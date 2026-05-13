@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import time
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from uuid import uuid4
@@ -28,6 +30,8 @@ DEFAULT_DATABASE_HOSTS = (
     "localhost",
 )
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = BACKEND_DIR.parent
+POSTGRES_STARTUP_TIMEOUT_SECONDS = 30
 
 
 def _url_with_driver(url: URL, *, drivername: str, database: str | None = None) -> URL:
@@ -86,9 +90,76 @@ def _candidate_database_urls() -> tuple[URL, ...]:
     return tuple(_default_database_urls())
 
 
-def _connectable_database_url() -> URL:
-    attempts: list[str] = []
+def _docker_compose_command() -> list[str] | None:
+    for candidate in (("docker", "compose"), ("docker-compose",)):
+        try:
+            subprocess.run(
+                [*candidate, "version"],
+                check=True,
+                cwd=REPO_ROOT,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return list(candidate)
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            continue
 
+    return None
+
+
+def _start_postgres_service() -> bool:
+    compose_command = _docker_compose_command()
+    if compose_command is None:
+        return False
+
+    try:
+        subprocess.run(
+            [*compose_command, "up", "-d", "db"],
+            check=True,
+            cwd=REPO_ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except subprocess.CalledProcessError:
+        return False
+
+    return True
+
+
+def _try_connectable_database_url() -> URL | None:
+    for candidate in _candidate_database_urls():
+        admin_engine = create_engine(
+            _url_with_driver(candidate, drivername="postgresql+psycopg", database="postgres"),
+            isolation_level="AUTOCOMMIT",
+            future=True,
+        )
+
+        try:
+            with admin_engine.connect():
+                return _url_with_driver(candidate, drivername="postgresql+asyncpg")
+        except OperationalError:
+            continue
+        finally:
+            admin_engine.dispose()
+
+    return None
+
+
+def _connectable_database_url() -> URL:
+    connectable_url = _try_connectable_database_url()
+    if connectable_url is not None:
+        return connectable_url
+
+    started_postgres = _start_postgres_service()
+    if started_postgres:
+        deadline = time.monotonic() + POSTGRES_STARTUP_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            connectable_url = _try_connectable_database_url()
+            if connectable_url is not None:
+                return connectable_url
+            time.sleep(1)
+
+    attempts: list[str] = []
     for candidate in _candidate_database_urls():
         admin_engine = create_engine(
             _url_with_driver(candidate, drivername="postgresql+psycopg", database="postgres"),
@@ -104,13 +175,21 @@ def _connectable_database_url() -> URL:
         finally:
             admin_engine.dispose()
 
+    compose_hint = " Attempted to start the repo's docker-compose 'db' service." if started_postgres else " Docker Compose was not available to start the repo's 'db' service."
     joined_attempts = "\n".join(attempts)
-    raise RuntimeError(f"Unable to connect to PostgreSQL for integration tests. Attempts:\n{joined_attempts}")
+    raise RuntimeError(
+        "Unable to connect to PostgreSQL for integration tests."
+        f"{compose_hint} Attempts:\n{joined_attempts}"
+    )
 
 
 @pytest.fixture(scope="session")
 def database_urls() -> Iterator[dict[str, str]]:
-    base_url = _connectable_database_url()
+    try:
+        base_url = _connectable_database_url()
+    except RuntimeError as exc:
+        pytest.skip(str(exc))
+
     database_name = f"forgedesk_test_{uuid4().hex}"
     admin_engine = create_engine(
         _url_with_driver(base_url, drivername="postgresql+psycopg", database="postgres"),
