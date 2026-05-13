@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_session
+from app.core.config import get_settings
+from app.main import app
+from app.models.message import Message
+
+
+@pytest.fixture
+async def api_client(db_session: AsyncSession):
+    async def override_get_session():
+        yield db_session
+
+    get_settings.cache_clear()
+    app.dependency_overrides[get_session] = override_get_session
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        yield client
+
+    app.dependency_overrides.clear()
+    get_settings.cache_clear()
+
+
+async def _create_chat(api_client: AsyncClient, repo_root: Path) -> dict[str, str]:
+    repo_path = repo_root / "project-repo"
+    (repo_path / ".git").mkdir(parents=True)
+    project_response = await api_client.post(
+        "/projects",
+        json={"name": "ForgeDesk", "host_path": str(repo_path), "container_path": "/workspace/forgedesk"},
+    )
+    assert project_response.status_code == 201
+    project = project_response.json()
+
+    chat_response = await api_client.post(f"/projects/{project['id']}/chats", json={"title": "Main Chat"})
+    assert chat_response.status_code == 201
+    return chat_response.json()
+
+
+@pytest.mark.asyncio
+async def test_messages_missing_chat_returns_canonical_404(api_client: AsyncClient) -> None:
+    missing_chat_id = uuid4()
+
+    list_response = await api_client.get(f"/chats/{missing_chat_id}/messages")
+    create_response = await api_client.post(
+        f"/chats/{missing_chat_id}/messages",
+        json={"role": "user", "content": "Hello", "create_execution": False},
+    )
+
+    expected = {"code": "not_found", "detail": f"chat not found: {missing_chat_id}"}
+    assert list_response.status_code == 404
+    assert list_response.json() == expected
+    assert create_response.status_code == 404
+    assert create_response.json() == expected
+
+
+@pytest.mark.asyncio
+async def test_messages_create_rejects_non_user_role(
+    api_client: AsyncClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    chat = await _create_chat(api_client, tmp_path)
+
+    response = await api_client.post(
+        f"/chats/{chat['id']}/messages",
+        json={"role": "assistant", "content": "Hi", "create_execution": False},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "validation_error",
+        "detail": "role must be 'user' for public message creation.",
+    }
+
+
+@pytest.mark.asyncio
+async def test_messages_create_and_list_orders_by_created_at_then_id(
+    api_client: AsyncClient,
+    db_session: AsyncSession,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    chat = await _create_chat(api_client, tmp_path)
+    chat_id = UUID(chat["id"])
+
+    first_response = await api_client.post(
+        f"/chats/{chat_id}/messages",
+        json={"role": "user", "content": "Second", "create_execution": False},
+    )
+    second_response = await api_client.post(
+        f"/chats/{chat_id}/messages",
+        json={"role": "user", "content": "First", "create_execution": False},
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 201
+
+    first_message = first_response.json()["message"]
+    second_message = second_response.json()["message"]
+
+    shared_timestamp = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    ordered_ids = sorted((UUID(first_message["id"]), UUID(second_message["id"])))
+    await db_session.execute(
+        update(Message)
+        .where(Message.id.in_([UUID(first_message["id"]), UUID(second_message["id"])]))
+        .values(created_at=shared_timestamp)
+    )
+    await db_session.commit()
+
+    list_response = await api_client.get(f"/chats/{chat_id}/messages")
+
+    assert list_response.status_code == 200
+    listed_ids = [UUID(message["id"]) for message in list_response.json()]
+    assert listed_ids == ordered_ids
