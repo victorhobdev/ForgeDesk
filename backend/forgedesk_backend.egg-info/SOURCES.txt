@@ -1,9 +1,0 @@
-README.md
-pyproject.toml
-app/__init__.py
-app/main.py
-forgedesk_backend.egg-info/PKG-INFO
-forgedesk_backend.egg-info/SOURCES.txt
-forgedesk_backend.egg-info/dependency_links.txt
-forgedesk_backend.egg-info/requires.txt
-forgedesk_backend.egg-info/top_level.txt
