@@ -2,6 +2,9 @@
 .worktrees/
 .env
 .env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.local.example
 .DS_Store
 
 # Node.js / Next.js

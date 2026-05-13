@@ -1,0 +1,13 @@
+Metadata-Version: 2.4
+Name: forgedesk-backend
+Version: 0.1.0
+Summary: ForgeDesk FastAPI backend scaffold
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: fastapi<1.0,>=0.111
+Provides-Extra: dev
+Requires-Dist: pytest<9.0,>=8.0; extra == "dev"
+
+# ForgeDesk Backend
+
+Bootstrap package for the ForgeDesk FastAPI backend.

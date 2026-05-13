@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-forgedesk}
+      POSTGRES_USER: ${POSTGRES_USER:-forgedesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-forgedesk}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  backend:
+    image: python:3.12-slim
+    working_dir: /workspace/backend
+    command: sh -c "pip install -e . && uvicorn app.main:app --host 0.0.0.0 --port ${BACKEND_PORT:-8000}"
+    environment:
+      BACKEND_CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-3000}
+    ports:
+      - "${BACKEND_PORT:-8000}:${BACKEND_PORT:-8000}"
+    volumes:
+      - ./backend:/workspace/backend
+    depends_on:
+      - db
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /workspace/frontend
+    command: sh -c "npm install && npm run dev"
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:${BACKEND_PORT:-8000}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    volumes:
+      - ./frontend:/workspace/frontend
+    depends_on:
+      - backend
+
+volumes:
+  postgres-data:
