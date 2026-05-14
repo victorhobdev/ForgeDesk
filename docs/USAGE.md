@@ -8,7 +8,7 @@ The practical local flow is:
 
 1. Start PostgreSQL, then run `alembic upgrade head`.
 2. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
-3. Start the frontend with `npm --prefix frontend run dev`.
+3. Start the frontend with `pnpm --dir frontend dev`.
 4. Register a local repository as a project.
 5. Create a chat for that project.
 6. Add a user message and optionally create a `safe_run` execution.
@@ -23,7 +23,7 @@ Minimal local startup:
 ```bash
 docker compose up db
 python -m pip install -e backend
-npm --prefix frontend install
+pnpm --dir frontend install
 ```
 
 Then in separate terminals:
@@ -37,10 +37,12 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 ```bash
-npm --prefix frontend run dev
+pnpm --dir frontend dev
 ```
 
 If you prefer the repository-managed container stack, `docker compose up` is also supported for local development.
+
+Frontend dependencies are managed with pnpm. Keep `frontend/pnpm-lock.yaml` versioned, and do not commit generated `node_modules/` or `.next/` directories.
 
 ## Projects, Chats, And Executions
 

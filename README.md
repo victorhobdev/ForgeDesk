@@ -29,16 +29,19 @@ The current runnable slice supports:
 
 1. Start PostgreSQL with `docker compose up db` or `docker compose up`.
 2. Install backend dependencies with `python -m pip install -e backend`.
-3. Install frontend dependencies with `npm --prefix frontend install`.
+3. Install frontend dependencies with `pnpm --dir frontend install`.
 4. Run database migrations with `alembic upgrade head` from `backend/`.
 5. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000` from `backend/`.
-6. Start the frontend with `npm --prefix frontend run dev`.
+6. Start the frontend with `pnpm --dir frontend dev`.
 
 ## Common Commands
 
 - Database migrations: `alembic upgrade head`
 - Backend server: `uvicorn app.main:app --host 127.0.0.1 --port 8000`
-- Frontend dev server: `npm --prefix frontend run dev`
+- Frontend install: `pnpm --dir frontend install`
+- Frontend dev server: `pnpm --dir frontend dev`
+- Frontend tests: `pnpm --dir frontend test -- --runInBand`
+- Frontend build: `pnpm --dir frontend build`
 - Local stack with containers: `docker compose up`
 - Repository inspection concept used by the app: `git status`
 - Pull request creation command executed by the backend: `gh pr create`
@@ -48,3 +51,7 @@ The current runnable slice supports:
 - See `docs/SETUP.md` for environment files, PostgreSQL setup, and exact startup commands.
 - See `docs/USAGE.md` for the end-to-end local operator flow.
 - See `docs/GIT_OPERATIONS.md` for the Git route surface, explicit confirmation rules, and authentication caveats.
+
+## Frontend Package Management
+
+The frontend uses pnpm. `frontend/pnpm-lock.yaml` is versioned as the dependency contract, while `node_modules/` and `.next/` are generated locally and must not be committed.

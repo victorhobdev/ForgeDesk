@@ -81,16 +81,25 @@ The backend owns:
 Install frontend dependencies:
 
 ```bash
-npm --prefix frontend install
+pnpm --dir frontend install
 ```
 
 Start the frontend development server:
 
 ```bash
-npm --prefix frontend run dev
+pnpm --dir frontend dev
 ```
 
 Open the frontend in the browser and it will call the backend at `NEXT_PUBLIC_API_BASE_URL`.
+
+The frontend package manager is pnpm. `frontend/pnpm-lock.yaml` is versioned for repeatable installs; `node_modules/` and `.next/` are generated local outputs and are ignored.
+
+Frontend validation commands:
+
+```bash
+pnpm --dir frontend test -- --runInBand
+pnpm --dir frontend build
+```
 
 ## Sanity Checks
 

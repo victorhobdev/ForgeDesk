@@ -10,7 +10,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 FILE_AUDIT_ARTIFACT_PATH = REPO_ROOT / ".artifacts" / "plan" / "file-audit.json"
 REQUIRED_IGNORE_RULES = (
     ".agentfield_output.json",
-    "frontend/package-lock.json",
     "node_modules/",
     ".next/",
 )
@@ -18,6 +17,7 @@ MANDATORY_PATH_GROUPS = (
     ".gitignore",
     "frontend/next-env.d.ts",
     ".agentfield_output.json",
+    "frontend/pnpm-lock.yaml",
     "frontend/package-lock.json",
     "backend/tests/",
     "frontend/tests/",
@@ -70,9 +70,9 @@ def build_file_audit(
         records.append(
             FileAuditRecord(
                 path=next_env_relative_path,
-                disposition="not-present",
-                reason="live frontend residue does not currently include the Next.js support file",
-                evidence="path is absent from the working tree, so no source-worthy support file can be committed",
+                disposition="missing",
+                reason="standard Next.js TypeScript support file should be versioned for clean checkouts",
+                evidence="path is absent from the working tree",
             )
         )
     else:
@@ -105,11 +105,20 @@ def build_file_audit(
         )
     )
     records.append(
+        _tracked_source_record(
+            root=root,
+            relative_path="frontend/pnpm-lock.yaml",
+            present_reason="pnpm lockfile is the versioned frontend dependency contract",
+            absent_reason="pnpm lockfile is missing from the working tree",
+        )
+    )
+    records.append(
         _presence_based_generated_record(
             root=root,
             relative_path="frontend/package-lock.json",
-            present_reason="frontend lockfile residue is present locally but remains ignored by policy",
-            absent_reason="frontend lockfile residue is absent and remains ignored by policy",
+            present_reason="npm lockfile conflicts with the pnpm package-management policy",
+            absent_reason="npm lockfile is absent under the pnpm package-management policy",
+            present_disposition="reject",
         )
     )
     records.append(_tests_directory_record(root, "backend/tests/"))
@@ -182,6 +191,7 @@ def _presence_based_generated_record(
     present_reason: str,
     absent_reason: str,
     record_path: str | None = None,
+    present_disposition: str = "keep-ignored-untracked",
 ) -> FileAuditRecord:
     candidate_path = root / relative_path
     visible = candidate_path.exists()
@@ -189,7 +199,7 @@ def _presence_based_generated_record(
     if visible:
         return FileAuditRecord(
             path=effective_record_path,
-            disposition="keep-ignored-untracked",
+            disposition=present_disposition,
             reason=present_reason,
             evidence=_ignored_evidence(root, relative_path),
         )
@@ -197,6 +207,31 @@ def _presence_based_generated_record(
     return FileAuditRecord(
         path=effective_record_path,
         disposition="not-present",
+        reason=absent_reason,
+        evidence="path is absent from the working tree",
+    )
+
+
+def _tracked_source_record(
+    *,
+    root: Path,
+    relative_path: str,
+    present_reason: str,
+    absent_reason: str,
+) -> FileAuditRecord:
+    candidate_path = root / relative_path
+    if candidate_path.exists():
+        tracked = _is_tracked(root, relative_path)
+        return FileAuditRecord(
+            path=relative_path,
+            disposition="keep-tracked" if tracked else "commit",
+            reason=present_reason,
+            evidence=f"present=True; tracked={tracked}; path={relative_path}",
+        )
+
+    return FileAuditRecord(
+        path=relative_path,
+        disposition="missing",
         reason=absent_reason,
         evidence="path is absent from the working tree",
     )

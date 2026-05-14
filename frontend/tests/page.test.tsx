@@ -43,7 +43,6 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', {
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
-  navigator: dom.window.navigator,
   Node: dom.window.Node,
   Document: dom.window.Document,
   HTMLElement: dom.window.HTMLElement,
@@ -52,6 +51,11 @@ Object.assign(globalThis, {
   Event: dom.window.Event,
   MouseEvent: dom.window.MouseEvent,
   getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
+});
+
+Object.defineProperty(globalThis, 'navigator', {
+  value: dom.window.navigator,
+  configurable: true,
 });
 
 Object.defineProperty(dom.window.HTMLElement.prototype, 'attachEvent', {
