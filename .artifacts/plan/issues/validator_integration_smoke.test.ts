@@ -33,9 +33,161 @@ const REQUIRED_FRONTEND_ROUTES = [
   '/projects/${projectId}/git/push',
   '/projects/${projectId}/git/pr',
 ];
+const EXPECTED_SHARED_TYPE_DECLARATIONS = {
+  BranchRemediationAction: "export type BranchRemediationAction = 'proceed' | 'checkout_expected_branch' | 'stop_for_user';",
+  ValidationOutcome: "export type ValidationOutcome = 'passed' | 'failed' | 'blocked' | 'skipped';",
+  BlockerKind: "export type BlockerKind = 'environment' | 'defect' | 'hygiene';",
+  FileDisposition: "export type FileDisposition = 'commit' | 'keep_ignored' | 'remove_from_tracking' | 'discard_noise';",
+  IgnoreTrackingState: `export type IgnoreTrackingState =
+  | 'absent'
+  | 'ignored_untracked'
+  | 'ignored_tracked'
+  | 'present_unignored_untracked'
+  | 'present_unignored_tracked';`,
+  ValidationSupport: "export type ValidationSupport = 'supported' | 'unsupported_environment';",
+  CommandSpec: `export interface CommandSpec {
+  id: string;
+  argv: readonly string[];
+  workingDirectory: string;
+  forbiddenByPolicy: boolean;
+  purpose:
+    | 'branch_check'
+    | 'gitignore_check'
+    | 'tracking_check'
+    | 'staging_check'
+    | 'backend_router_check'
+    | 'backend_pytest'
+    | 'frontend_probe'
+    | 'frontend_test'
+    | 'frontend_build'
+    | 'postgres_probe'
+    | 'postgres_migration'
+    | 'postgres_schema_check'
+    | 'status_capture'
+    | 'no_push_check';
+}`,
+  CommandRecord: `export interface CommandRecord {
+  id: string;
+  argv: readonly string[];
+  workingDirectory: string;
+  purpose: CommandSpec['purpose'];
+  startedAtIso: string;
+  finishedAtIso: string;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  forbiddenByPolicy: boolean;
+}`,
+  BranchStatus: `export interface BranchStatus {
+  current: string;
+  expected: 'feature/4c8133af-continue-forgedesk';
+  matches: boolean;
+  remediation: BranchRemediationAction;
+  detail: string;
+}`,
+  IgnoreRuleCheck: `export interface IgnoreRuleCheck {
+  pattern: '.agentfield_output.json' | 'frontend/package-lock.json' | 'node_modules/' | '.next/';
+  present: boolean;
+  grepOutput: string;
+}`,
+  FileStateEvidence: `export interface FileStateEvidence {
+  path: string;
+  existsOnDisk: boolean;
+  ignoreTrackingState: IgnoreTrackingState;
+  gitCheckIgnoreExitCode: number | null;
+  gitLsFilesExitCode: number | null;
+  detail: string;
+}`,
+  FileDispositionDecision: `export interface FileDispositionDecision {
+  path: string;
+  disposition: FileDisposition;
+  rationale: string;
+  requiredEvidence: readonly string[];
+}`,
+  ValidationRecord: `export interface ValidationRecord {
+  name:
+    | 'branch-name'
+    | 'gitignore-agentfield'
+    | 'gitignore-package-lock'
+    | 'gitignore-node-modules'
+    | 'gitignore-next'
+    | 'agentfield-untracked'
+    | 'package-lock-ignored-untracked'
+    | 'staged-node-modules'
+    | 'staged-next'
+    | 'backend-router'
+    | 'backend-pytest'
+    | 'frontend-route-literals'
+    | 'frontend-tests'
+    | 'frontend-build'
+    | 'postgres-config'
+    | 'postgres-migration'
+    | 'postgres-schema'
+    | 'no-forbidden-commands'
+    | 'no-push'
+    | 'final-git-status';
+  outcome: ValidationOutcome;
+  blocker: BlockerKind | null;
+  support: ValidationSupport;
+  commandIds: readonly string[];
+  summary: string;
+  detail: string;
+}`,
+  ResidualStatusJustification: `export interface ResidualStatusJustification {
+  gitStatusLine: string;
+  justification: string;
+}`,
+  ConsolidationReportData: `export interface ConsolidationReportData {
+  branch: BranchStatus;
+  fileDecisions: readonly FileDispositionDecision[];
+  validations: readonly ValidationRecord[];
+  residualStatus: readonly ResidualStatusJustification[];
+  noForbiddenCommandsObserved: boolean;
+  noPushObserved: boolean;
+  mergeReady: boolean;
+}`,
+};
+const EXPECTED_CONSOLIDATION_POLICY_INTERFACE = `export interface ConsolidationPolicy {
+  readonly forbiddenCommandPatterns: readonly RegExp[];
+  decideBranchRemediation(currentBranch: string): BranchRemediationAction;
+  classifyBlockerFromCommandFailure(command: readonly string[], stderr: string, stdout: string): BlockerKind;
+  decideFileDisposition(file: FileStateEvidence): FileDisposition;
+  explainFileDisposition(file: FileStateEvidence): string;
+  isPushObserved(statusBranchOutput: string): boolean;
+  isCommandForbidden(command: readonly string[]): boolean;
+  mergeReady(validations: readonly ValidationRecord[]): boolean;
+}`;
 
 function assertExactKeys(value, expectedKeys, label) {
   assert.deepEqual(Object.keys(value).sort(), [...expectedKeys].sort(), `${label} keys diverged from shared contract`);
+}
+
+function normalizeDeclaration(source) {
+  return source.replace(/\r\n/g, '\n').replace(/\s+/g, ' ').trim();
+}
+
+function extractDeclaration(source, exportedName) {
+  const escapedName = exportedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const interfaceMatch = source.match(new RegExp(`export interface ${escapedName}\\s*\\{[\\s\\S]*?\\n\\}`, 'm'));
+  if (interfaceMatch) {
+    return interfaceMatch[0];
+  }
+
+  const typeMatch = source.match(new RegExp(`export type ${escapedName}\\s*=[\\s\\S]*?;`, 'm'));
+  if (typeMatch) {
+    return typeMatch[0];
+  }
+
+  throw new assert.AssertionError({ message: `Missing exported declaration for ${exportedName}` });
+}
+
+function assertDeclarationMatches(source, exportedName, expectedDeclaration) {
+  const actual = extractDeclaration(source, exportedName);
+  assert.equal(
+    normalizeDeclaration(actual),
+    normalizeDeclaration(expectedDeclaration),
+    `${exportedName} declaration diverged from the architecture-defined shared contract`,
+  );
 }
 
 function assertValidationRecord(record, expectedName) {
@@ -240,14 +392,10 @@ test('contract smoke imports core consolidation modules with expected exports an
     default: defaultReportWriter,
   } = reportWriterModule;
 
-  assert.match(sharedTypesSource, /export interface ValidationRecord\s*\{/);
-  assert.match(sharedTypesSource, /commandIds: readonly string\[];/);
-  assert.match(sharedTypesSource, /export interface ConsolidationReportData\s*\{/);
-  assert.match(sharedTypesSource, /noForbiddenCommandsObserved: boolean;/);
-  assert.match(sharedTypesSource, /mergeReady: boolean;/);
-  assert.match(consolidationPolicySource, /export interface ConsolidationPolicy\s*\{/);
-  assert.match(consolidationPolicySource, /decideBranchRemediation\(currentBranch: string\): BranchRemediationAction;/);
-  assert.match(consolidationPolicySource, /mergeReady\(validations: readonly ValidationRecord\[\]\): boolean;/);
+  for (const [exportedName, expectedDeclaration] of Object.entries(EXPECTED_SHARED_TYPE_DECLARATIONS)) {
+    assertDeclarationMatches(sharedTypesSource, exportedName, expectedDeclaration);
+  }
+  assertDeclarationMatches(consolidationPolicySource, 'ConsolidationPolicy', EXPECTED_CONSOLIDATION_POLICY_INTERFACE);
 
   assert.equal(typeof createCommandLedger, 'function');
   assert.equal(typeof commandLedger.plan, 'function');
@@ -586,6 +734,13 @@ test('contract smoke composes representative validator flow into ConsolidationRe
     assert.equal(report.noForbiddenCommandsObserved, true);
     assert.equal(report.noPushObserved, true);
     assert.equal(report.mergeReady, true);
+    assert.equal(report.branch.expected, 'feature/4c8133af-continue-forgedesk');
+    assert.deepEqual(report.fileDecisions[0].requiredEvidence, [
+      'git check-ignore -q .agentfield_output.json',
+      'git ls-files --error-unmatch .agentfield_output.json',
+    ]);
+    assert.equal(report.validations[0].support, 'supported');
+    assert.equal(report.validations[0].blocker, null);
 
     const markdown = buildReportMarkdown(report);
     assert.match(markdown, /# Consolidation Report/);
