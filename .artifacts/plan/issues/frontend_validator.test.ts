@@ -189,6 +189,47 @@ test('probeEnvironment distinguishes present node_modules from unresolved packag
   }
 });
 
+test('runBuildIfSupported blocks without invoking the build command when startup package resolution is unavailable', async () => {
+  const fixture = await makeFrontendFixture();
+  await mkdir(join(fixture.root, 'node_modules'), { recursive: true });
+
+  const runner = createSequencedRunner([
+    commandResult({
+      argv: [],
+      exitCode: 1,
+      stderr: 'Cannot find module next/dist/bin/next',
+    }),
+  ]);
+
+  try {
+    const validator = createFrontendValidator({
+      frontendRoot: fixture.root,
+      apiSourcePath: fixture.sourcePath,
+      runCommand: runner.runCommand,
+    });
+
+    const buildRecord = await validator.runBuildIfSupported();
+
+    assert.equal(buildRecord.outcome, 'blocked');
+    assert.equal(buildRecord.blocker, 'environment');
+    assert.equal(buildRecord.support, 'unsupported_environment');
+    assert.deepEqual(buildRecord.commandIds, ['frontend-probe-node-modules', 'frontend-probe-package-resolution']);
+    assert.match(buildRecord.summary, /package resolution is unusable/i);
+    assert.equal(runner.calls.length, 1);
+    assert.deepEqual(runner.calls[0].argv, [
+      'npm',
+      '--prefix',
+      fixture.root,
+      'test',
+      '--',
+      '--runInBand',
+      `--test-name-pattern=${PACKAGE_RESOLUTION_TEST_NAME}`,
+    ]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test('runTestsIfSupported classifies successful and defect test executions separately from environment support', async () => {
   const fixture = await makeFrontendFixture();
   await mkdir(join(fixture.root, 'node_modules'), { recursive: true });
