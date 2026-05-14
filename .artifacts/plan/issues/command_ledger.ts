@@ -28,6 +28,9 @@ const FORBIDDEN_COMMAND_PATTERNS = [
   /\bpoetry\s+install\b/,
 ];
 
+/** @type {Map<string, Promise<void>>} */
+const ledgerWriteQueues = new Map();
+
 /** @type {ConsolidationPolicy} */
 const fallbackPolicy = {
   forbiddenCommandPatterns: FORBIDDEN_COMMAND_PATTERNS,
@@ -120,6 +123,38 @@ async function writeRecords(path, records) {
   await rename(tempPath, path);
 }
 
+/**
+ * @template T
+ * @param {string} path
+ * @param {() => Promise<T>} operation
+ * @returns {Promise<T>}
+ */
+async function withLedgerWriteLock(path, operation) {
+  const previous = ledgerWriteQueues.get(path) ?? Promise.resolve();
+
+  /** @type {() => void} */
+  let releaseCurrent;
+  const current = new Promise((resolve) => {
+    releaseCurrent = resolve;
+  });
+
+  const tail = previous.then(() => current);
+
+  ledgerWriteQueues.set(path, tail);
+
+  await previous;
+
+  try {
+    return await operation();
+  } finally {
+    releaseCurrent();
+
+    if (ledgerWriteQueues.get(path) === tail) {
+      ledgerWriteQueues.delete(path);
+    }
+  }
+}
+
 class FileCommandLedger {
   /**
    * @param {{ path?: string, policy?: ConsolidationPolicy }=} options
@@ -131,20 +166,24 @@ class FileCommandLedger {
 
   /** @param {CommandSpec} spec */
   async plan(spec) {
-    const records = await readRecords(this.path);
-    records.push(createPlannedRecord(spec, this.policy));
-    await writeRecords(this.path, records);
+    await withLedgerWriteLock(this.path, async () => {
+      const records = await readRecords(this.path);
+      records.push(createPlannedRecord(spec, this.policy));
+      await writeRecords(this.path, records);
+    });
   }
 
   /** @param {CommandRecord} record */
   async finalize(record) {
-    const records = await readRecords(this.path);
-    records.push({
-      ...record,
-      argv: [...record.argv],
-      forbiddenByPolicy: normalizeForbiddenByPolicy(record.argv, record.forbiddenByPolicy, this.policy),
+    await withLedgerWriteLock(this.path, async () => {
+      const records = await readRecords(this.path);
+      records.push({
+        ...record,
+        argv: [...record.argv],
+        forbiddenByPolicy: normalizeForbiddenByPolicy(record.argv, record.forbiddenByPolicy, this.policy),
+      });
+      await writeRecords(this.path, records);
     });
-    await writeRecords(this.path, records);
   }
 
   /** @returns {Promise<readonly CommandRecord[]>} */

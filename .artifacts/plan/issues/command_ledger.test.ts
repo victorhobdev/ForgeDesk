@@ -134,6 +134,32 @@ test('repeated plan and finalize appends keep the ledger parseable after every w
   assert.equal(persisted[3]?.forbiddenByPolicy, true);
 });
 
+test('overlapping plan and finalize calls do not drop records and keep JSON parseable', async () => {
+  const { path, ledger } = await createLedger();
+
+  const operations = [
+    ledger.plan(spec({ id: 'plan-concurrent-1', purpose: 'branch_check', argv: ['git', 'branch', '--show-current'] })),
+    ledger.finalize(record({ id: 'final-concurrent-1', purpose: 'backend_pytest', argv: ['python', '-m', 'pytest'], stdout: '3 passed' })),
+    ledger.plan(spec({ id: 'plan-concurrent-2', purpose: 'frontend_probe', argv: ['npm', 'install'] })),
+    ledger.finalize(record({ id: 'final-concurrent-2', purpose: 'no_push_check', argv: ['git', 'status', '--branch'], stdout: '## feature/ede6af3b-continue-forgedesk' })),
+  ];
+
+  await Promise.all(operations);
+
+  const persisted = /** @type {CommandRecord[]} */ (await parseLedger(path));
+  assert.equal(Array.isArray(persisted), true);
+  assert.equal(persisted.length, 4);
+  assert.deepEqual(
+    persisted.map((entry) => entry.id).sort(),
+    ['final-concurrent-1', 'final-concurrent-2', 'plan-concurrent-1', 'plan-concurrent-2'],
+  );
+
+  const plannedForbidden = persisted.find((entry) => entry.id === 'plan-concurrent-2');
+  assert.equal(plannedForbidden?.forbiddenByPolicy, true);
+
+  assert.deepEqual(await ledger.readAll(), persisted);
+});
+
 test('readAll returns deterministic ordered records from a multi-record ledger', async () => {
   const { ledger } = await createLedger();
 
