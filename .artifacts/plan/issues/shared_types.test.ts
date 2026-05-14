@@ -1,47 +1,38 @@
-declare function require(moduleName: string): any;
-
-type AssertApi = {
-  ok(value: unknown, message?: string): void;
-  equal<T>(actual: T, expected: T, message?: string): void;
-  deepEqual(actual: unknown, expected: unknown, message?: string): void;
-};
-
-type TestFn = (name: string, fn: () => void | Promise<void>) => void;
-
-const assert = require('node:assert/strict') as AssertApi;
-const testModule = require('node:test') as { default?: TestFn; test?: TestFn };
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const testModule = require('node:test');
 const test = testModule.default ?? testModule.test;
-const sharedTypesModule = require('./shared_types') as Record<string, unknown>;
+const sharedTypesModule = require('./shared_types');
+const sharedTypesSourcePath = require.resolve('./shared_types.ts');
 
-import type {
-  BranchStatus,
-  CommandSpec,
-  CommandRecord,
-  ConsolidationReportData,
-  FileDispositionDecision,
-  FileStateEvidence,
-  IgnoreRuleCheck,
-  ResidualStatusJustification,
-  ValidationRecord,
-} from './shared_types';
-
-import {
-  type BlockerKind,
-  type BranchRemediationAction,
-  type FileDisposition,
-  type IgnoreTrackingState,
-  type ValidationOutcome,
-  type ValidationSupport,
-} from './shared_types';
+/** @typedef {import('./shared_types').BlockerKind} BlockerKind */
+/** @typedef {import('./shared_types').BranchRemediationAction} BranchRemediationAction */
+/** @typedef {import('./shared_types').BranchStatus} BranchStatus */
+/** @typedef {import('./shared_types').CommandRecord} CommandRecord */
+/** @typedef {import('./shared_types').CommandSpec} CommandSpec */
+/** @typedef {import('./shared_types').ConsolidationReportData} ConsolidationReportData */
+/** @typedef {import('./shared_types').FileDisposition} FileDisposition */
+/** @typedef {import('./shared_types').FileDispositionDecision} FileDispositionDecision */
+/** @typedef {import('./shared_types').FileStateEvidence} FileStateEvidence */
+/** @typedef {import('./shared_types').IgnoreRuleCheck} IgnoreRuleCheck */
+/** @typedef {import('./shared_types').IgnoreTrackingState} IgnoreTrackingState */
+/** @typedef {import('./shared_types').ResidualStatusJustification} ResidualStatusJustification */
+/** @typedef {import('./shared_types').ValidationOutcome} ValidationOutcome */
+/** @typedef {import('./shared_types').ValidationRecord} ValidationRecord */
+/** @typedef {import('./shared_types').ValidationSupport} ValidationSupport */
 
 test('shared types module exports representative branch and file contracts', () => {
   assert.ok(sharedTypesModule, 'module should import cleanly');
 
-  const remediation: BranchRemediationAction = 'checkout_expected_branch';
-  const ignoreState: IgnoreTrackingState = 'ignored_untracked';
-  const disposition: FileDisposition = 'keep_ignored';
+  /** @type {BranchRemediationAction} */
+  const remediation = 'checkout_expected_branch';
+  /** @type {IgnoreTrackingState} */
+  const ignoreState = 'ignored_untracked';
+  /** @type {FileDisposition} */
+  const disposition = 'keep_ignored';
 
-  const branchStatus: BranchStatus = {
+  /** @type {BranchStatus} */
+  const branchStatus = {
     current: 'feature/ede6af3b-continue-forgedesk',
     expected: 'feature/4c8133af-continue-forgedesk',
     matches: false,
@@ -49,13 +40,15 @@ test('shared types module exports representative branch and file contracts', () 
     detail: 'Current branch does not match the required merge branch.',
   };
 
-  const ignoreRule: IgnoreRuleCheck = {
+  /** @type {IgnoreRuleCheck} */
+  const ignoreRule = {
     pattern: '.agentfield_output.json',
     present: true,
     grepOutput: '.agentfield_output.json',
   };
 
-  const fileEvidence: FileStateEvidence = {
+  /** @type {FileStateEvidence} */
+  const fileEvidence = {
     path: '.agentfield_output.json',
     existsOnDisk: false,
     ignoreTrackingState: ignoreState,
@@ -64,11 +57,12 @@ test('shared types module exports representative branch and file contracts', () 
     detail: 'Ignored file is not currently tracked.',
   };
 
-  const fileDecision: FileDispositionDecision = {
+  /** @type {FileDispositionDecision} */
+  const fileDecision = {
     path: '.agentfield_output.json',
     disposition,
     rationale: 'Local artifact should remain ignored and untracked.',
-    requiredEvidence: ['git status --short', 'git check-ignore .agentfield_output.json'] as const,
+    requiredEvidence: ['git status --short', 'git check-ignore .agentfield_output.json'],
   };
 
   assert.equal(branchStatus.expected, 'feature/4c8133af-continue-forgedesk');
@@ -81,19 +75,24 @@ test('shared types module exports representative branch and file contracts', () 
 });
 
 test('shared types cover command and validation records including blocked cases', () => {
-  const outcome: ValidationOutcome = 'blocked';
-  const blocker: BlockerKind | null = null;
-  const support: ValidationSupport = 'unsupported_environment';
+  /** @type {ValidationOutcome} */
+  const outcome = 'blocked';
+  /** @type {BlockerKind | null} */
+  const blocker = null;
+  /** @type {ValidationSupport} */
+  const support = 'unsupported_environment';
 
-  const commandSpec: CommandSpec = {
+  /** @type {CommandSpec} */
+  const commandSpec = {
     id: 'frontend-tests',
-    argv: ['tsx', '--test', 'frontend/tests/api_git_route_contract.test.ts'] as const,
+    argv: ['tsx', '--test', 'frontend/tests/api_git_route_contract.test.ts'],
     workingDirectory: '/host-projects/ForgeDesk/frontend',
     forbiddenByPolicy: false,
     purpose: 'frontend_test',
   };
 
-  const commandRecord: CommandRecord = {
+  /** @type {CommandRecord} */
+  const commandRecord = {
     id: commandSpec.id,
     argv: commandSpec.argv,
     workingDirectory: commandSpec.workingDirectory,
@@ -106,12 +105,13 @@ test('shared types cover command and validation records including blocked cases'
     forbiddenByPolicy: false,
   };
 
-  const validation: ValidationRecord = {
+  /** @type {ValidationRecord} */
+  const validation = {
     name: 'frontend-tests',
     outcome,
     blocker,
     support,
-    commandIds: [commandRecord.id] as const,
+    commandIds: [commandRecord.id],
     summary: 'Frontend tests could not run in this environment.',
     detail: 'The existing toolchain was unavailable, so validation was blocked without installation.',
   };
@@ -124,7 +124,8 @@ test('shared types cover command and validation records including blocked cases'
 });
 
 test('shared types support final consolidation report payload structure', () => {
-  const branch: BranchStatus = {
+  /** @type {BranchStatus} */
+  const branch = {
     current: 'feature/4c8133af-continue-forgedesk',
     expected: 'feature/4c8133af-continue-forgedesk',
     matches: true,
@@ -132,33 +133,36 @@ test('shared types support final consolidation report payload structure', () => 
     detail: 'Branch name matches the required target.',
   };
 
-  const validations: readonly ValidationRecord[] = [
+  /** @type {readonly ValidationRecord[]} */
+  const validations = [
     {
       name: 'branch-name',
       outcome: 'passed',
       blocker: 'hygiene',
       support: 'supported',
-      commandIds: ['branch-check-1'] as const,
+      commandIds: ['branch-check-1'],
       summary: 'Branch name validation passed.',
       detail: 'Current branch matches the required branch literal.',
     },
   ];
 
-  const residualStatus: readonly ResidualStatusJustification[] = [
+  /** @type {readonly ResidualStatusJustification[]} */
+  const residualStatus = [
     {
       gitStatusLine: '?? frontend/tests/api_git_route_contract.test.ts',
       justification: 'Untracked contract test is intentionally preserved for consolidation review.',
     },
   ];
 
-  const report: ConsolidationReportData = {
+  /** @type {ConsolidationReportData} */
+  const report = {
     branch,
     fileDecisions: [
       {
         path: 'frontend/tests/api_git_route_contract.test.ts',
         disposition: 'commit',
         rationale: 'Contract test preserves frontend-to-backend route evidence.',
-        requiredEvidence: ['frontend tests'] as const,
+        requiredEvidence: ['frontend tests'],
       },
     ],
     validations,
@@ -180,34 +184,42 @@ test('shared types support final consolidation report payload structure', () => 
 test('shared types expose exhaustive architecture-defined union literals', () => {
   assert.ok(sharedTypesModule, 'module should load without local runtime dependencies');
 
-  const branchRemediations: readonly BranchRemediationAction[] = [
+  /** @type {readonly BranchRemediationAction[]} */
+  const branchRemediations = [
     'proceed',
     'checkout_expected_branch',
     'stop_for_user',
   ];
-  const validationOutcomes: readonly ValidationOutcome[] = ['passed', 'failed', 'blocked', 'skipped'];
-  const blockerKinds: readonly BlockerKind[] = ['environment', 'defect', 'hygiene'];
-  const fileDispositions: readonly FileDisposition[] = [
+  /** @type {readonly ValidationOutcome[]} */
+  const validationOutcomes = ['passed', 'failed', 'blocked', 'skipped'];
+  /** @type {readonly BlockerKind[]} */
+  const blockerKinds = ['environment', 'defect', 'hygiene'];
+  /** @type {readonly FileDisposition[]} */
+  const fileDispositions = [
     'commit',
     'keep_ignored',
     'remove_from_tracking',
     'discard_noise',
   ];
-  const ignoreTrackingStates: readonly IgnoreTrackingState[] = [
+  /** @type {readonly IgnoreTrackingState[]} */
+  const ignoreTrackingStates = [
     'absent',
     'ignored_untracked',
     'ignored_tracked',
     'present_unignored_untracked',
     'present_unignored_tracked',
   ];
-  const validationSupportValues: readonly ValidationSupport[] = ['supported', 'unsupported_environment'];
-  const ignorePatterns: readonly IgnoreRuleCheck['pattern'][] = [
+  /** @type {readonly ValidationSupport[]} */
+  const validationSupportValues = ['supported', 'unsupported_environment'];
+  /** @type {readonly IgnoreRuleCheck['pattern'][]} */
+  const ignorePatterns = [
     '.agentfield_output.json',
     'frontend/package-lock.json',
     'node_modules/',
     '.next/',
   ];
-  const commandPurposes: readonly CommandSpec['purpose'][] = [
+  /** @type {readonly CommandSpec['purpose'][]} */
+  const commandPurposes = [
     'branch_check',
     'gitignore_check',
     'tracking_check',
@@ -223,7 +235,8 @@ test('shared types expose exhaustive architecture-defined union literals', () =>
     'status_capture',
     'no_push_check',
   ];
-  const validationNames: readonly ValidationRecord['name'][] = [
+  /** @type {readonly ValidationRecord['name'][]} */
+  const validationNames = [
     'branch-name',
     'gitignore-agentfield',
     'gitignore-package-lock',
@@ -258,15 +271,17 @@ test('shared types expose exhaustive architecture-defined union literals', () =>
 });
 
 test('shared types allow minimal empty and null edge-case report data', () => {
-  const commandSpec: CommandSpec = {
+  /** @type {CommandSpec} */
+  const commandSpec = {
     id: 'status-capture-1',
-    argv: ['git', 'status', '--short'] as const,
+    argv: ['git', 'status', '--short'],
     workingDirectory: '/host-projects/ForgeDesk',
     forbiddenByPolicy: false,
     purpose: 'status_capture',
   };
 
-  const commandRecord: CommandRecord = {
+  /** @type {CommandRecord} */
+  const commandRecord = {
     id: commandSpec.id,
     argv: commandSpec.argv,
     workingDirectory: commandSpec.workingDirectory,
@@ -279,17 +294,19 @@ test('shared types allow minimal empty and null edge-case report data', () => {
     forbiddenByPolicy: false,
   };
 
-  const validation: ValidationRecord = {
+  /** @type {ValidationRecord} */
+  const validation = {
     name: 'final-git-status',
     outcome: 'skipped',
     blocker: null,
     support: 'supported',
-    commandIds: [] as const,
+    commandIds: [],
     summary: '',
     detail: '',
   };
 
-  const report: ConsolidationReportData = {
+  /** @type {ConsolidationReportData} */
+  const report = {
     branch: {
       current: 'feature/4c8133af-continue-forgedesk',
       expected: 'feature/4c8133af-continue-forgedesk',
@@ -297,9 +314,9 @@ test('shared types allow minimal empty and null edge-case report data', () => {
       remediation: 'proceed',
       detail: '',
     },
-    fileDecisions: [] as const,
+    fileDecisions: [],
     validations: [validation],
-    residualStatus: [] as const,
+    residualStatus: [],
     noForbiddenCommandsObserved: true,
     noPushObserved: true,
     mergeReady: true,
