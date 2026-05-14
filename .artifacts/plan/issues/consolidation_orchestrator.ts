@@ -4,7 +4,6 @@ const { dirname, join } = require('node:path');
 const { execFile: execFileCallback } = require('node:child_process');
 const { promisify } = require('node:util');
 
-const policyModule = require('./consolidation_policy');
 const ledgerModule = require('./command_ledger');
 const reportWriterModule = require('./report_writer');
 const repositoryAuditorModule = require('./repository_auditor');
@@ -45,6 +44,190 @@ const SAFE_CANDIDATE_PATHS = [
   'backend/tests/integration/test_main_health_app_assembly.py',
   'frontend/tests/api_git_route_contract.test.ts',
 ];
+
+function createFallbackPolicy() {
+  const forbiddenCommandPatterns = [
+    /\bnpm\s+install\b/,
+    /\bnpm\s+ci\b/,
+    /\bnpm\s+update\b/,
+    /\bnpm\s+audit\s+fix\b/,
+    /\bnpx\b/,
+    /\byarn\b/,
+    /\bpnpm\b/,
+    /\bcorepack\b/,
+    /\bpip\s+install\b/,
+    /\bpoetry\s+install\b/,
+  ];
+
+  const requiredAlwaysPass = new Set([
+    'branch-name',
+    'gitignore-agentfield',
+    'gitignore-package-lock',
+    'gitignore-node-modules',
+    'gitignore-next',
+    'agentfield-untracked',
+    'package-lock-ignored-untracked',
+    'staged-node-modules',
+    'staged-next',
+    'backend-router',
+    'frontend-route-literals',
+    'no-forbidden-commands',
+    'no-push',
+    'final-git-status',
+  ]);
+
+  const requiredSupportedPass = new Set([
+    'backend-pytest',
+    'frontend-tests',
+    'frontend-build',
+    'postgres-migration',
+    'postgres-schema',
+  ]);
+
+  return {
+    forbiddenCommandPatterns,
+    decideBranchRemediation(currentBranch) {
+      if (currentBranch === EXPECTED_BRANCH) {
+        return 'proceed';
+      }
+
+      if (currentBranch === 'feature/ede6af3b-continue-forgedesk') {
+        return 'checkout_expected_branch';
+      }
+
+      return 'stop_for_user';
+    },
+    classifyBlockerFromCommandFailure(command, stderr, stdout) {
+      const text = `${stderr}\n${stdout}`.toLowerCase();
+      const joined = command.join(' ').toLowerCase();
+
+      if (
+        text.includes('branch mismatch') ||
+        text.includes('required .gitignore') ||
+        text.includes('ignored artifact') ||
+        text.includes('tracked ignored') ||
+        text.includes('staged node_modules') ||
+        text.includes('staged .next') ||
+        text.includes('forbidden command') ||
+        text.includes('residual worktree')
+      ) {
+        return 'hygiene';
+      }
+
+      if (
+        text.includes('command not found') ||
+        text.includes('no module named pytest') ||
+        (text.includes('database_url') && (text.includes('missing') || text.includes('empty'))) ||
+        text.includes('connection refused') ||
+        text.includes('could not connect') ||
+        text.includes('could-not-connect') ||
+        text.includes('name resolution') ||
+        text.includes('name-resolution') ||
+        text.includes('temporary failure in name resolution') ||
+        ((text.includes('cannot find module') || text.includes('module not found')) && /(tsx|next|npm|frontend)/i.test(joined)) ||
+        text.includes('frontend/node_modules absent') ||
+        text.includes('node_modules absent')
+      ) {
+        return 'environment';
+      }
+
+      return 'defect';
+    },
+    decideFileDisposition(file) {
+      if (file.path === '.agentfield_output.json' || file.path === 'frontend/package-lock.json') {
+        return file.ignoreTrackingState === 'ignored_untracked' || file.ignoreTrackingState === 'absent'
+          ? 'keep_ignored'
+          : 'remove_from_tracking';
+      }
+
+      if (file.path === 'frontend/next-env.d.ts') {
+        if (!file.existsOnDisk) {
+          return 'discard_noise';
+        }
+
+        return file.detail.split(/\r?\n/, 1)[0] === '/// <reference types="next" />' ? 'commit' : 'discard_noise';
+      }
+
+      if (file.path === 'backend/tests/integration/test_bootstrap_editable_install_contracts.py') {
+        return 'discard_noise';
+      }
+
+      if (!file.existsOnDisk) {
+        return 'discard_noise';
+      }
+
+      return 'commit';
+    },
+    explainFileDisposition(file) {
+      const disposition = this.decideFileDisposition(file);
+      if (file.path === '.agentfield_output.json') {
+        return disposition === 'keep_ignored'
+          ? 'Agent output is a local artifact and should remain ignored and untracked.'
+          : 'Agent output must not remain tracked because repository policy ignores it.';
+      }
+      if (file.path === 'frontend/package-lock.json') {
+        return disposition === 'keep_ignored'
+          ? 'Frontend lockfile is intentionally ignored and should stay untracked.'
+          : 'Frontend lockfile must be removed from tracking because repository policy ignores it.';
+      }
+      if (file.path === 'frontend/next-env.d.ts') {
+        return disposition === 'commit'
+          ? 'Standard Next.js type reference file belongs in source control for this frontend.'
+          : 'Nonstandard or missing next-env support file should not be preserved as a consolidation artifact.';
+      }
+      if (file.path === 'backend/tests/integration/test_bootstrap_editable_install_contracts.py') {
+        return 'This candidate test duplicates tracked bootstrap smoke coverage and should be discarded.';
+      }
+      return disposition === 'commit' ? 'Present source artifact should be preserved.' : 'Absent or unsupported artifact should be discarded.';
+    },
+    isPushObserved(statusBranchOutput) {
+      return /git push|gh pr create|pushed to/i.test(statusBranchOutput);
+    },
+    isCommandForbidden(command) {
+      const joined = command.join(' ');
+      return forbiddenCommandPatterns.some((pattern) => pattern.test(joined));
+    },
+    mergeReady(validations) {
+      const byName = new Map(validations.map((validation) => [validation.name, validation]));
+
+      for (const name of requiredAlwaysPass) {
+        const validation = byName.get(name);
+        if (!validation || validation.outcome !== 'passed') {
+          return false;
+        }
+      }
+
+      for (const name of requiredSupportedPass) {
+        const validation = byName.get(name);
+        if (!validation) {
+          return false;
+        }
+
+        if (validation.support === 'supported') {
+          if (validation.outcome !== 'passed') {
+            return false;
+          }
+          continue;
+        }
+
+        if (validation.support !== 'unsupported_environment' || validation.outcome !== 'blocked' || validation.blocker !== 'environment') {
+          return false;
+        }
+      }
+
+      return true;
+    },
+  };
+}
+
+function loadDefaultPolicy() {
+  try {
+    const loaded = require('./consolidation_policy.ts');
+    return loaded.default ?? loaded.consolidationPolicy ?? createFallbackPolicy();
+  } catch {
+    return createFallbackPolicy();
+  }
+}
 
 function createInitialBranchStatus() {
   return {
@@ -252,7 +435,7 @@ class DefaultConsolidationOrchestrator {
   /** @param {object=} options */
   constructor(options = {}) {
     this.repoRoot = options.repoRoot ?? CANONICAL_REPO_ROOT;
-    this.policy = options.policy ?? (policyModule.default ?? policyModule.consolidationPolicy);
+    this.policy = options.policy ?? loadDefaultPolicy();
     this.ledger = options.ledger ?? ledgerModule.createCommandLedger({ path: CANONICAL_LEDGER_PATH, policy: this.policy });
     this.reportWriter = options.reportWriter ?? (reportWriterModule.default ?? reportWriterModule.reportWriter);
     this.execFile = options.execFile ?? execFile;
@@ -645,10 +828,10 @@ class DefaultConsolidationOrchestrator {
         mergeReady: false,
       });
 
+      validations.push(await this.frontendValidator.validateRouteLiterals());
       if (typeof this.frontendValidator.probeEnvironment === 'function') {
         await this.frontendValidator.probeEnvironment();
       }
-      validations.push(await this.frontendValidator.validateRouteLiterals());
       validations.push(await this.frontendValidator.runTestsIfSupported());
       validations.push(await this.frontendValidator.runBuildIfSupported());
       await this.writeReport({

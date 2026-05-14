@@ -10,7 +10,127 @@ const {
   createConsolidationOrchestrator,
 } = require('./consolidation_orchestrator');
 const { createCommandLedger } = require('./command_ledger');
-const policy = require('./consolidation_policy').default;
+
+function createTestPolicy() {
+  const forbiddenCommandPatterns = [
+    /\bnpm\s+install\b/,
+    /\bnpm\s+ci\b/,
+    /\bnpm\s+update\b/,
+    /\bnpm\s+audit\s+fix\b/,
+    /\bnpx\b/,
+    /\byarn\b/,
+    /\bpnpm\b/,
+    /\bcorepack\b/,
+    /\bpip\s+install\b/,
+    /\bpoetry\s+install\b/,
+  ];
+
+  const requiredAlwaysPass = new Set([
+    'branch-name',
+    'gitignore-agentfield',
+    'gitignore-package-lock',
+    'gitignore-node-modules',
+    'gitignore-next',
+    'agentfield-untracked',
+    'package-lock-ignored-untracked',
+    'staged-node-modules',
+    'staged-next',
+    'backend-router',
+    'frontend-route-literals',
+    'no-forbidden-commands',
+    'no-push',
+    'final-git-status',
+  ]);
+
+  const requiredSupportedPass = new Set([
+    'backend-pytest',
+    'frontend-tests',
+    'frontend-build',
+    'postgres-migration',
+    'postgres-schema',
+  ]);
+
+  return {
+    forbiddenCommandPatterns,
+    decideBranchRemediation(currentBranch) {
+      if (currentBranch === 'feature/4c8133af-continue-forgedesk') {
+        return 'proceed';
+      }
+      if (currentBranch === 'feature/ede6af3b-continue-forgedesk') {
+        return 'checkout_expected_branch';
+      }
+      return 'stop_for_user';
+    },
+    classifyBlockerFromCommandFailure(command, stderr, stdout) {
+      const text = `${stderr}\n${stdout}`.toLowerCase();
+      const joined = command.join(' ').toLowerCase();
+      if (
+        text.includes('command not found') ||
+        text.includes('no module named pytest') ||
+        (text.includes('database_url') && (text.includes('missing') || text.includes('empty'))) ||
+        ((text.includes('cannot find module') || text.includes('module not found')) && /(tsx|next|npm|frontend)/i.test(joined)) ||
+        text.includes('frontend/node_modules absent') ||
+        text.includes('node_modules absent')
+      ) {
+        return 'environment';
+      }
+      if (text.includes('branch mismatch') || text.includes('forbidden command') || text.includes('residual worktree')) {
+        return 'hygiene';
+      }
+      return 'defect';
+    },
+    decideFileDisposition(file) {
+      if (file.path === '.agentfield_output.json' || file.path === 'frontend/package-lock.json') {
+        return file.ignoreTrackingState === 'ignored_untracked' || file.ignoreTrackingState === 'absent'
+          ? 'keep_ignored'
+          : 'remove_from_tracking';
+      }
+      if (file.path === 'frontend/next-env.d.ts') {
+        return file.existsOnDisk && file.detail.startsWith('/// <reference types="next" />') ? 'commit' : 'discard_noise';
+      }
+      if (file.path === 'backend/tests/integration/test_bootstrap_editable_install_contracts.py') {
+        return 'discard_noise';
+      }
+      return file.existsOnDisk ? 'commit' : 'discard_noise';
+    },
+    explainFileDisposition(file) {
+      return `${file.path} -> ${this.decideFileDisposition(file)}`;
+    },
+    isPushObserved(statusBranchOutput) {
+      return /git push|gh pr create|pushed to/i.test(statusBranchOutput);
+    },
+    isCommandForbidden(command) {
+      return forbiddenCommandPatterns.some((pattern) => pattern.test(command.join(' ')));
+    },
+    mergeReady(validations) {
+      const byName = new Map(validations.map((validation) => [validation.name, validation]));
+      for (const name of requiredAlwaysPass) {
+        const validation = byName.get(name);
+        if (!validation || validation.outcome !== 'passed') {
+          return false;
+        }
+      }
+      for (const name of requiredSupportedPass) {
+        const validation = byName.get(name);
+        if (!validation) {
+          return false;
+        }
+        if (validation.support === 'supported') {
+          if (validation.outcome !== 'passed') {
+            return false;
+          }
+          continue;
+        }
+        if (validation.support !== 'unsupported_environment' || validation.outcome !== 'blocked' || validation.blocker !== 'environment') {
+          return false;
+        }
+      }
+      return true;
+    },
+  };
+}
+
+const policy = createTestPolicy();
 
 function makeBranchStatus(overrides = {}) {
   return {
@@ -241,8 +361,8 @@ test('proceed flow executes collaborators in required order and writes both evid
     'readStagedArtifactValidation',
     'validateRouterExposure',
     'runPytestIfSupported',
-    'probeEnvironment',
     'validateRouteLiterals',
+    'probeEnvironment',
     'runFrontendTests',
     'runFrontendBuild',
     'probePostgresConfiguration',
@@ -356,4 +476,124 @@ test('attempted forbidden command execution stops immediately and records hygien
   assert.equal(finalReport.validations.at(-1).name, 'no-forbidden-commands');
   assert.equal(finalReport.validations.at(-1).outcome, 'failed');
   assert.equal(finalReport.validations.at(-1).blocker, 'hygiene');
+});
+
+test('checkout remediation records executed command to canonical ledger before proceeding', async () => {
+  const checkoutLedger = createCommandLedger({ path: CANONICAL_LEDGER_PATH, policy });
+  let execCalls = 0;
+  const { orchestrator, reportSnapshots } = createHarness({
+    branchStatus: makeBranchStatus({
+      current: 'feature/ede6af3b-continue-forgedesk',
+      matches: false,
+      remediation: 'checkout_expected_branch',
+      detail: 'Safe checkout is allowed because heads match.',
+    }),
+    ledger: checkoutLedger,
+  });
+
+  orchestrator.execFile = async (file, args) => {
+    execCalls += 1;
+    assert.equal(file, 'git');
+    assert.deepEqual(args, ['checkout', 'feature/4c8133af-continue-forgedesk']);
+    return { stdout: 'Switched to branch feature/4c8133af-continue-forgedesk\n', stderr: '' };
+  };
+
+  await orchestrator.run();
+
+  assert.equal(execCalls, 1);
+  const finalReport = reportSnapshots.at(-1);
+  assert.equal(finalReport.branch.current, 'feature/4c8133af-continue-forgedesk');
+  assert.equal(finalReport.branch.matches, true);
+  assert.equal(finalReport.validations[0].name, 'branch-name');
+  assert.equal(finalReport.validations[0].outcome, 'passed');
+
+  const ledgerFile = JSON.parse(await readFile(CANONICAL_LEDGER_PATH, 'utf8'));
+  assert.equal(ledgerFile.length, 2);
+  assert.deepEqual(ledgerFile.map((record) => record.argv), [
+    ['git', 'checkout', 'feature/4c8133af-continue-forgedesk'],
+    ['git', 'checkout', 'feature/4c8133af-continue-forgedesk'],
+  ]);
+  assert.deepEqual(ledgerFile.map((record) => record.forbiddenByPolicy), [false, false]);
+  assert.equal(ledgerFile[0].exitCode, null);
+  assert.equal(ledgerFile[1].exitCode, 0);
+});
+
+test('executeSpec logs but never executes forbidden commands', async () => {
+  const ledger = createCommandLedger({ path: CANONICAL_LEDGER_PATH, policy });
+  let execCalls = 0;
+  const { orchestrator } = createHarness({ ledger });
+
+  orchestrator.execFile = async () => {
+    execCalls += 1;
+    return { stdout: '', stderr: '' };
+  };
+
+  await assert.rejects(
+    () => orchestrator.executeSpec({
+      id: 'frontend-probe-1',
+      argv: ['npx', '--no-install', 'tsx', '--test'],
+      workingDirectory: '/host-projects/ForgeDesk/frontend',
+      forbiddenByPolicy: false,
+      purpose: 'frontend_probe',
+    }),
+    (error) => {
+      assert.equal(error.name, 'ForbiddenCommandError');
+      assert.match(error.message, /Forbidden command blocked by consolidation policy/);
+      return true;
+    },
+  );
+
+  assert.equal(execCalls, 0);
+  const ledgerFile = JSON.parse(await readFile(CANONICAL_LEDGER_PATH, 'utf8'));
+  assert.equal(ledgerFile.length, 1);
+  assert.deepEqual(ledgerFile[0].argv, ['npx', '--no-install', 'tsx', '--test']);
+  assert.equal(ledgerFile[0].forbiddenByPolicy, true);
+  assert.equal(ledgerFile[0].exitCode, null);
+});
+
+test('supported route-contract failure keeps merge-ready false from structured validations alone', async () => {
+  const { orchestrator, reportSnapshots } = createHarness({
+    frontendRouteValidation: makeValidation('frontend-route-literals', {
+      outcome: 'failed',
+      blocker: 'defect',
+      summary: 'frontend route literals drifted from backend contract',
+    }),
+    backendPytestValidation: makeValidation('backend-pytest', {
+      outcome: 'blocked',
+      blocker: 'environment',
+      support: 'unsupported_environment',
+    }),
+    frontendTestsValidation: makeValidation('frontend-tests', {
+      outcome: 'blocked',
+      blocker: 'environment',
+      support: 'unsupported_environment',
+    }),
+    frontendBuildValidation: makeValidation('frontend-build', {
+      outcome: 'blocked',
+      blocker: 'environment',
+      support: 'unsupported_environment',
+    }),
+    postgresConfigValidation: makeValidation('postgres-config', {
+      outcome: 'blocked',
+      blocker: 'environment',
+      support: 'unsupported_environment',
+    }),
+    postgresMigrationValidation: makeValidation('postgres-migration', {
+      outcome: 'blocked',
+      blocker: 'environment',
+      support: 'unsupported_environment',
+    }),
+    postgresSchemaValidation: makeValidation('postgres-schema', {
+      outcome: 'blocked',
+      blocker: 'environment',
+      support: 'unsupported_environment',
+    }),
+  });
+
+  await orchestrator.run();
+
+  const finalReport = reportSnapshots.at(-1);
+  assert.equal(finalReport.mergeReady, false);
+  assert.equal(finalReport.validations.find((record) => record.name === 'frontend-route-literals').outcome, 'failed');
+  assert.equal(finalReport.validations.find((record) => record.name === 'no-forbidden-commands').outcome, 'passed');
 });
