@@ -76,6 +76,7 @@ Push/PR commands executed: none
 - Change: backend/app/services/file_audit_service.py
 - Change: backend/tests/unit/test_file_audit_policy.py
 - Change: backend/tests/unit/test_consolidation_report_contract.py
+- Follow-up: tightened Next.js support-file disposition so malformed `frontend/next-env.d.ts` residue is rejected or removed from tracking instead of being preserved as source-worthy.
 
 ## Residual worktree status
 ```text

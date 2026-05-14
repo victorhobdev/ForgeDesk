@@ -27,7 +27,7 @@
     "path": "backend/tests/",
     "disposition": "keep-tracked",
     "reason": "tracked contract coverage under the test directory remains authoritative",
-    "evidence": "tracked entries detected under backend/tests/: 18"
+    "evidence": "tracked entries detected under backend/tests/: 19"
   },
   {
     "path": "frontend/tests/",

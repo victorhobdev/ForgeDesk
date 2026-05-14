@@ -86,3 +86,38 @@ def test_file_audit_artifact_matches_live_policy_snapshot() -> None:
     live_payload = [record.model_dump() for record in build_file_audit(REPO_ROOT)]
 
     assert artifact_payload == live_payload
+
+
+def test_file_audit_uses_standard_reference_check_for_present_next_env(tmp_path: Path) -> None:
+    repo_root = tmp_path / "repo"
+    (repo_root / "frontend").mkdir(parents=True)
+    (repo_root / "backend" / "tests").mkdir(parents=True)
+    (repo_root / "frontend" / "tests").mkdir(parents=True)
+    (repo_root / ".gitignore").write_text(".agentfield_output.json\nfrontend/package-lock.json\nnode_modules/\n.next/\n")
+    (repo_root / "frontend" / "package-lock.json").write_text("{}\n")
+    (repo_root / "frontend" / "node_modules").mkdir()
+    (repo_root / "frontend" / ".next").mkdir()
+    (repo_root / "frontend" / "next-env.d.ts").write_text("// custom header\n")
+
+    records = {record.path: record for record in build_file_audit(repo_root)}
+
+    assert records["frontend/next-env.d.ts"].disposition == "reject-duplicate"
+    assert records["frontend/next-env.d.ts"].reason == "nonstandard Next.js support file must not be preserved as source residue"
+    assert records["frontend/next-env.d.ts"].evidence == "present with standard references=False; tracked=False"
+
+
+def test_file_audit_removes_tracked_nonstandard_next_env(tmp_path: Path, monkeypatch) -> None:
+    repo_root = tmp_path / "repo"
+    (repo_root / "frontend").mkdir(parents=True)
+    (repo_root / "backend" / "tests").mkdir(parents=True)
+    (repo_root / "frontend" / "tests").mkdir(parents=True)
+    (repo_root / ".gitignore").write_text(".agentfield_output.json\nfrontend/package-lock.json\nnode_modules/\n.next/\n")
+    (repo_root / "frontend" / "next-env.d.ts").write_text("// custom header\n")
+
+    monkeypatch.setattr("app.services.file_audit_service._is_tracked", lambda root, relative_path: relative_path == "frontend/next-env.d.ts")
+
+    records = {record.path: record for record in build_file_audit(repo_root)}
+
+    assert records["frontend/next-env.d.ts"].disposition == "remove-from-tracking"
+    assert records["frontend/next-env.d.ts"].reason == "nonstandard Next.js support file must not be preserved as source residue"
+    assert records["frontend/next-env.d.ts"].evidence == "present with standard references=False; tracked=True"

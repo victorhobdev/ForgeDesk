@@ -79,12 +79,17 @@ def build_file_audit(
         next_env_text = next_env_path.read_text()
         has_standard_references = all(reference in next_env_text for reference in STANDARD_NEXT_ENV_REFERENCES)
         tracked = _is_tracked(root, next_env_relative_path)
-        disposition = "keep-tracked" if tracked else "commit"
+        if has_standard_references:
+            disposition = "keep-tracked" if tracked else "commit"
+            reason = "Next.js support file is source-worthy when present with standard references"
+        else:
+            disposition = "remove-from-tracking" if tracked else "reject-duplicate"
+            reason = "nonstandard Next.js support file must not be preserved as source residue"
         records.append(
             FileAuditRecord(
                 path=next_env_relative_path,
                 disposition=disposition,
-                reason="Next.js support file is source-worthy when present with standard references",
+                reason=reason,
                 evidence=(
                     f"present with standard references={has_standard_references}; tracked={tracked}"
                 ),
