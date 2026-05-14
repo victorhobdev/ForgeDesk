@@ -6,6 +6,7 @@ const testModule = require('node:test');
 
 const test = testModule.default ?? testModule.test;
 const reportWriterModule = require('./report_writer');
+const reportWriterSourcePath = require.resolve('./report_writer.ts');
 
 /** @typedef {import('./shared_types').ConsolidationReportData} ConsolidationReportData */
 /** @typedef {import('./shared_types').ValidationRecord} ValidationRecord */
@@ -148,7 +149,27 @@ test('buildReportMarkdown includes required evidence sections from structured in
   assert.match(markdown, /no_push_observed: true/);
   assert.match(markdown, /reported_merge_ready: false/);
   assert.match(markdown, /policy_merge_ready: false/);
-  assert.match(markdown, /Branch is not merge-ready based on supplied structured evidence/);
+   assert.match(markdown, /reported_merge_ready_matches_policy: true/);
+   assert.match(markdown, /Branch is not merge-ready based on policy-evaluated structured evidence/);
+});
+
+test('report_writer source exports the architecture-defined ReportWriter interface', () => {
+  const source = fs.readFileSync(reportWriterSourcePath, 'utf8');
+
+  assert.match(source, /export interface ReportWriter\s*\{\s*write\(report: ConsolidationReportData\): Promise<void>;\s*\}/s);
+});
+
+test('buildReportMarkdown conclusion follows policy merge gate even when reported mergeReady disagrees', () => {
+  const report = sampleReport();
+  report.mergeReady = true;
+
+  const markdown = buildReportMarkdown(report);
+
+  assert.match(markdown, /reported_merge_ready: true/);
+  assert.match(markdown, /policy_merge_ready: false/);
+  assert.match(markdown, /reported_merge_ready_matches_policy: false/);
+  assert.match(markdown, /conclusion: Branch is not merge-ready based on policy-evaluated structured evidence\./);
+  assert.doesNotMatch(markdown, /conclusion: Branch is merge-ready based on policy-evaluated structured evidence\./);
 });
 
 test('buildReportMarkdown renders each residual git status line verbatim with one justification line', () => {

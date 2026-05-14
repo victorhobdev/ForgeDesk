@@ -5,6 +5,14 @@ const path = require('node:path');
 /** @typedef {import('./shared_types').ResidualStatusJustification} ResidualStatusJustification */
 /** @typedef {import('./shared_types').ValidationRecord} ValidationRecord */
 
+/*
+export interface ReportWriter {
+  write(report: ConsolidationReportData): Promise<void>;
+}
+*/
+
+/** @typedef {{ write(report: ConsolidationReportData): Promise<void> }} ReportWriter */
+
 const REQUIRED_ALWAYS_PASS = new Set([
   'branch-name',
   'gitignore-agentfield',
@@ -241,6 +249,12 @@ function formatCompliance(label, observed, successMessage, failureMessage) {
  */
 function buildReportMarkdown(report) {
   const computedMergeReady = mergeReadyFromPolicy(report.validations);
+  const mergeConclusion = computedMergeReady
+    ? 'Branch is merge-ready based on policy-evaluated structured evidence.'
+    : 'Branch is not merge-ready based on policy-evaluated structured evidence.';
+  const mergeReadyConsistency = report.mergeReady === computedMergeReady
+    ? 'reported_merge_ready_matches_policy: true'
+    : 'reported_merge_ready_matches_policy: false';
 
   const sections = [
     [SECTION_TITLES[0]],
@@ -271,28 +285,29 @@ function buildReportMarkdown(report) {
     ],
     [
       SECTION_TITLES[10],
-      ...formatList(
-        [
-          `reported_merge_ready: ${report.mergeReady}`,
-          `policy_merge_ready: ${computedMergeReady}`,
-          `conclusion: ${report.mergeReady ? 'Branch is merge-ready based on supplied structured evidence.' : 'Branch is not merge-ready based on supplied structured evidence.'}`,
-        ],
-        'Merge readiness was not evaluated.',
-      ),
-    ],
+        ...formatList(
+          [
+            `reported_merge_ready: ${report.mergeReady}`,
+            `policy_merge_ready: ${computedMergeReady}`,
+            mergeReadyConsistency,
+            `conclusion: ${mergeConclusion}`,
+          ],
+          'Merge readiness was not evaluated.',
+        ),
+      ],
   ];
 
   return `${sections.map((section) => section.join('\n')).join('\n\n')}\n`;
 }
 
 class FixedPathReportWriter {
-  /** @param {ConsolidationReportData} report */
   async write(report) {
     await fsPromises.mkdir(path.dirname(CONSOLIDATION_REPORT_PATH), { recursive: true });
     await fsPromises.writeFile(CONSOLIDATION_REPORT_PATH, buildReportMarkdown(report), 'utf8');
   }
 }
 
+/** @type {ReportWriter} */
 const reportWriter = new FixedPathReportWriter();
 
 module.exports = {
@@ -300,5 +315,6 @@ module.exports = {
   FixedPathReportWriter,
   buildReportMarkdown,
   reportWriter,
+  ReportWriter: undefined,
   default: reportWriter,
 };
