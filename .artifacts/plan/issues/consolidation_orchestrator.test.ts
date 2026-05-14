@@ -10,6 +10,7 @@ const {
   createConsolidationOrchestrator,
 } = require('./consolidation_orchestrator');
 const { createCommandLedger } = require('./command_ledger');
+const { buildReportMarkdown } = require('./report_writer');
 
 function createTestPolicy() {
   const forbiddenCommandPatterns = [
@@ -160,7 +161,7 @@ function createHarness(overrides = {}) {
     async write(report) {
       reportSnapshots.push(JSON.parse(JSON.stringify(report)));
       await mkdir('/host-projects/ForgeDesk/.artifacts/plan', { recursive: true });
-      await writeFile(CANONICAL_REPORT_PATH, JSON.stringify(report, null, 2), 'utf8');
+      await writeFile(CANONICAL_REPORT_PATH, buildReportMarkdown(report), 'utf8');
     },
   };
 
@@ -296,9 +297,9 @@ test('branch stop flow writes canonical artifacts and stops before validations',
   assert.equal(reportSnapshots.at(-1).validations[0].blocker, 'hygiene');
   assert.equal(reportSnapshots.at(-1).mergeReady, false);
 
-  const reportFile = JSON.parse(await readFile(CANONICAL_REPORT_PATH, 'utf8'));
-  assert.equal(reportFile.branch.remediation, 'stop_for_user');
-  assert.equal(reportFile.validations.length, 1);
+  const reportFile = await readFile(CANONICAL_REPORT_PATH, 'utf8');
+  assert.match(reportFile, /remediation: stop_for_user/);
+  assert.match(reportFile, /branch-name: Branch name does not satisfy consolidation target\./);
 
   const ledgerFile = JSON.parse(await readFile(CANONICAL_LEDGER_PATH, 'utf8'));
   assert.deepEqual(ledgerFile, []);
@@ -405,12 +406,44 @@ test('proceed flow executes collaborators in required order and writes both evid
   assert.equal(finalReport.noPushObserved, true);
   assert.equal(finalReport.mergeReady, false);
 
-  const reportFile = JSON.parse(await readFile(CANONICAL_REPORT_PATH, 'utf8'));
-  assert.equal(Array.isArray(reportFile.validations), true);
-  assert.equal(reportFile.residualStatus.length, 1);
+  const reportFile = await readFile(CANONICAL_REPORT_PATH, 'utf8');
+  assert.match(reportFile, /## Executed Validations/);
+  assert.match(reportFile, /- \?\? frontend\/tests\/api_git_route_contract\.test\.ts\n  - justification: because \?\? frontend\/tests\/api_git_route_contract\.test\.ts/);
 
   const ledgerFile = JSON.parse(await readFile(CANONICAL_LEDGER_PATH, 'utf8'));
   assert.deepEqual(ledgerFile, []);
+});
+
+test('final status inspection only completes after canonical persisted report contains verbatim residual entries and justifications', async () => {
+  const { orchestrator } = createHarness({
+    finalStatusLines: ['?? frontend/next-env.d.ts', ' M .artifacts/plan/consolidation-report.md'],
+  });
+
+  await orchestrator.run();
+
+  const reportText = await readFile(CANONICAL_REPORT_PATH, 'utf8');
+  assert.match(reportText, /## Residual Worktree Status/);
+  assert.match(reportText, /- \?\? frontend\/next-env\.d\.ts\n  - justification: because \?\? frontend\/next-env\.d\.ts/);
+  assert.match(reportText, /-  M \.artifacts\/plan\/consolidation-report\.md\n  - justification: because  M \.artifacts\/plan\/consolidation-report\.md/);
+});
+
+test('run fails when persisted canonical report omits a final residual status justification line', async () => {
+  const { orchestrator } = createHarness({
+    finalStatusLines: ['?? frontend/next-env.d.ts'],
+  });
+
+  orchestrator.reportWriter = {
+    async write(report) {
+      await mkdir('/host-projects/ForgeDesk/.artifacts/plan', { recursive: true });
+      const corrupted = JSON.stringify({ ...report, residualStatus: [] }, null, 2);
+      await writeFile(CANONICAL_REPORT_PATH, corrupted, 'utf8');
+    },
+  };
+
+  await assert.rejects(
+    () => orchestrator.run(),
+    /Persisted consolidation report is missing one or more verbatim residual status entries or justifications\./,
+  );
 });
 
 test('blocked environment validations and supported passes can still compute merge-ready true from structured evidence', async () => {

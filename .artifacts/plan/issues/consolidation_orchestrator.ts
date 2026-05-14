@@ -329,6 +329,23 @@ function finalStatusValidation(lines, residualStatus) {
   };
 }
 
+/**
+ * @param {{ write(report: ConsolidationReportData): Promise<void> }} writer
+ * @param {ConsolidationReportData} report
+ */
+async function persistReportAndVerifyResidualCoverage(writer, report) {
+  await writer.write(report);
+
+  const markdown = await readFile(CANONICAL_REPORT_PATH, 'utf8');
+  const containsResidualStatusEntries = typeof reportWriterModule.reportContainsResidualStatusEntries === 'function'
+    ? reportWriterModule.reportContainsResidualStatusEntries(markdown, report.residualStatus)
+    : report.residualStatus.every((entry) => markdown.includes(`- ${entry.gitStatusLine}\n  - justification: ${entry.justification}`));
+
+  if (!containsResidualStatusEntries) {
+    throw new Error('Persisted consolidation report is missing one or more verbatim residual status entries or justifications.');
+  }
+}
+
 /** @param {IgnoreRuleCheck} rule */
 function validationFromIgnoreRule(rule) {
   const names = {
@@ -589,7 +606,7 @@ class DefaultConsolidationOrchestrator {
 
   /** @param {ConsolidationReportData} report */
   async writeReport(report) {
-    await this.reportWriter.write(report);
+    await persistReportAndVerifyResidualCoverage(this.reportWriter, report);
   }
 
   async initializeArtifacts() {

@@ -11,7 +11,12 @@ const reportWriterSourcePath = require.resolve('./report_writer.ts');
 /** @typedef {import('./shared_types').ConsolidationReportData} ConsolidationReportData */
 /** @typedef {import('./shared_types').ValidationRecord} ValidationRecord */
 
-const { buildReportMarkdown, CONSOLIDATION_REPORT_PATH, FixedPathReportWriter } = reportWriterModule;
+const {
+  buildReportMarkdown,
+  CONSOLIDATION_REPORT_PATH,
+  FixedPathReportWriter,
+  reportContainsResidualStatusEntries,
+} = reportWriterModule;
 
 /**
  * @param {Partial<ValidationRecord> & Pick<ValidationRecord, 'name'>} overrides
@@ -177,6 +182,28 @@ test('buildReportMarkdown renders each residual git status line verbatim with on
 
   assert.match(markdown, /- \?\? frontend\/tests\/api_git_route_contract\.test\.ts\n  - justification: This untracked contract test is intentionally preserved for consolidation review\./);
   assert.match(markdown, /-  M \.artifacts\/plan\/consolidation-report\.md\n  - justification: The auditable report artifact is updated in place during consolidation\./);
+});
+
+test('reportContainsResidualStatusEntries requires verbatim residual lines including frontend next-env preservation', () => {
+  const report = sampleReport();
+  report.residualStatus = [
+    {
+      gitStatusLine: '?? frontend/next-env.d.ts',
+      justification: 'This standard Next.js support file is intentionally preserved for source control review.',
+    },
+  ];
+
+  const markdown = buildReportMarkdown(report);
+
+  assert.equal(reportContainsResidualStatusEntries(markdown, report.residualStatus), true);
+  assert.equal(
+    reportContainsResidualStatusEntries(markdown.replace('?? frontend/next-env.d.ts', '?? frontend/next-env.ts'), report.residualStatus),
+    false,
+  );
+  assert.equal(
+    reportContainsResidualStatusEntries(markdown.replace('source control review.', 'source control check.'), report.residualStatus),
+    false,
+  );
 });
 
 test('FixedPathReportWriter writes the report to the fixed on-disk artifact path', async () => {

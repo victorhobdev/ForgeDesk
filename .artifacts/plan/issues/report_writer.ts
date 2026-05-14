@@ -94,6 +94,19 @@ function formatResidualLine(entry) {
 }
 
 /**
+ * @param {string} markdown
+ * @param {readonly ResidualStatusJustification[]} residualStatus
+ * @returns {boolean}
+ */
+function reportContainsResidualStatusEntries(markdown, residualStatus) {
+  if (!markdown.includes('## Residual Worktree Status')) {
+    return false;
+  }
+
+  return residualStatus.every((entry) => markdown.includes(formatResidualLine(entry).join('\n')));
+}
+
+/**
  * @param {readonly ValidationRecord[]} validations
  * @param {(validation: ValidationRecord) => boolean} predicate
  * @param {string} emptyMessage
@@ -314,6 +327,7 @@ module.exports = {
   CONSOLIDATION_REPORT_PATH,
   FixedPathReportWriter,
   buildReportMarkdown,
+  reportContainsResidualStatusEntries,
   reportWriter,
   ReportWriter: undefined,
   default: reportWriter,
