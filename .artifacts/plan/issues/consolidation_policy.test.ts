@@ -32,6 +32,7 @@ test('decideBranchRemediation is table-driven for proceed, safe checkout, and st
     ['feature/4c8133af-continue-forgedesk', 'proceed'],
     ['feature/ede6af3b-continue-forgedesk', 'checkout_expected_branch'],
     ['feature/some-other-branch', 'stop_for_user'],
+    ['', 'stop_for_user'],
   ] as const;
 
   for (const [branch, expected] of cases) {
@@ -88,6 +89,12 @@ test('classifyBlockerFromCommandFailure separates environment, defect, and hygie
       expected: 'environment',
     },
     {
+      command: ['npm', 'test'],
+      stderr: '',
+      stdout: 'frontend/node_modules absent',
+      expected: 'environment',
+    },
+    {
       command: ['python', 'check_db.py'],
       stderr: 'DATABASE_URL missing or empty',
       stdout: '',
@@ -116,6 +123,13 @@ test('classifyBlockerFromCommandFailure separates environment, defect, and hygie
   for (const { command, stderr, stdout, expected } of cases) {
     assert.equal(consolidationPolicy.classifyBlockerFromCommandFailure(command, stderr, stdout), expected);
   }
+});
+
+test('classifyBlockerFromCommandFailure defaults unknown failures to defect', () => {
+  assert.equal(
+    consolidationPolicy.classifyBlockerFromCommandFailure(['python', 'script.py'], 'unexpected runtime failure', ''),
+    'defect',
+  );
 });
 
 test('decideFileDisposition returns canonical decisions for every named hygiene-sensitive path', () => {
@@ -154,9 +168,29 @@ test('explainFileDisposition emits path-specific rationale text', () => {
   );
 });
 
+test('decideFileDisposition discards absent or malformed next-env support files', () => {
+  assert.equal(
+    consolidationPolicy.decideFileDisposition(
+      fileEvidence({ path: 'frontend/next-env.d.ts', existsOnDisk: false, ignoreTrackingState: 'absent' }),
+    ),
+    'discard_noise',
+  );
+
+  assert.equal(
+    consolidationPolicy.decideFileDisposition(
+      fileEvidence({
+        path: 'frontend/next-env.d.ts',
+        detail: 'prefix\n/// <reference types="next" />\n/// <reference types="next/image-types/global" />',
+      }),
+    ),
+    'discard_noise',
+  );
+});
+
 test('isPushObserved treats local ahead state as allowed corroborating evidence only', () => {
   assert.equal(consolidationPolicy.isPushObserved('## feature/4c8133af-continue-forgedesk...origin/feature/4c8133af-continue-forgedesk [ahead 1]'), false);
   assert.equal(consolidationPolicy.isPushObserved('Pushed to origin/feature/4c8133af-continue-forgedesk'), true);
+  assert.equal(consolidationPolicy.isPushObserved('gh pr create --title "ready"'), true);
 });
 
 test('mergeReady only passes when all required validations satisfy the architecture rule', () => {

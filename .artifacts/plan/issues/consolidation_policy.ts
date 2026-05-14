@@ -88,7 +88,8 @@ function nextEnvHasStandardHeader(file: FileStateEvidence): boolean {
     return false;
   }
 
-  return file.detail.includes(NEXT_ENV_STANDARD_HEADER);
+  const [firstLine = ''] = file.detail.split(/\r?\n/, 1);
+  return firstLine === NEXT_ENV_STANDARD_HEADER;
 }
 
 function detailIndicatesPassingValidation(file: FileStateEvidence, validationName: 'backend pytest' | 'frontend tests'): boolean {
@@ -141,7 +142,9 @@ export const consolidationPolicy: ConsolidationPolicy = {
       text.includes('database_url') && (text.includes('missing') || text.includes('empty')) ||
       text.includes('connection refused') ||
       text.includes('could not connect') ||
+      text.includes('could-not-connect') ||
       text.includes('name resolution') ||
+      text.includes('name-resolution') ||
       text.includes('temporary failure in name resolution') ||
       (text.includes('cannot find module') && FRONTEND_ENVIRONMENT_COMMAND_HINTS.some((pattern) => pattern.test(joinedCommand))) ||
       (text.includes('module not found') && FRONTEND_ENVIRONMENT_COMMAND_HINTS.some((pattern) => pattern.test(joinedCommand))) ||
@@ -257,7 +260,7 @@ export const consolidationPolicy: ConsolidationPolicy = {
   isPushObserved(statusBranchOutput: string): boolean {
     const text = statusBranchOutput.toLowerCase();
 
-    if (text.includes('git push') || text.includes('pushed to')) {
+    if (text.includes('git push') || text.includes('gh pr create') || text.includes('pushed to')) {
       return true;
     }
 
