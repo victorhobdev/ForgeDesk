@@ -1,5 +1,6 @@
 .artifacts/
 .worktrees/
+.agentfield_output.json
 .env
 .env.*
 !.env.example
@@ -13,6 +14,7 @@ node_modules/
 out/
 dist/
 coverage/
+*.tsbuildinfo
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -24,6 +26,10 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.hypothesis/
+.tox/
+.coverage
+htmlcov/
 .egg-info/
 **/*.egg-info/
 .venv/
