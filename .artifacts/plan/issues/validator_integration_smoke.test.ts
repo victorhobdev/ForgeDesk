@@ -234,9 +234,6 @@ function buildSmokePolicy() {
       if (currentBranch === 'feature/4c8133af-continue-forgedesk') {
         return 'proceed';
       }
-      if (currentBranch === 'feature/ede6af3b-continue-forgedesk') {
-        return 'checkout_expected_branch';
-      }
       return 'stop_for_user';
     },
     classifyBlockerFromCommandFailure(command, stderr, stdout) {
