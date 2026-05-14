@@ -1,17 +1,50 @@
 # ForgeDesk
 
-ForgeDesk is a local-first monorepo with a FastAPI backend and a Next.js frontend.
+ForgeDesk is a local-first operator console for running a FastAPI backend, a Next.js frontend, PostgreSQL persistence, and SWE-AF-backed `safe_run` executions against repositories on your machine.
+
+The current runnable slice supports:
+
+- registering a local Git repository as a project
+- creating chats and messages for that project
+- creating and refreshing `safe_run` executions through the backend
+- inspecting Git status and diff through backend routes
+- triggering backend-mediated `git commit`, `git pull --rebase`, `git push`, and `gh pr create` with explicit confirmation
+
+## Runtime Boundaries
+
+- The backend is the only process that talks to local Git, the `gh` CLI, the filesystem repository path, or SWE-AF HTTP endpoints.
+- The frontend only calls backend routes. UI actions for Git status, diff, commit, pull, push, and PR creation do not shell out locally from the browser.
+- `git push` and `gh pr create` are never auto-triggered. They only run after an explicit UI or API request with confirmation.
+- `git push` and `gh pr create` still require local authentication that is valid for your machine and repository. ForgeDesk does not bypass Git or GitHub credentials.
 
 ## Applications
 
 - `backend/`: FastAPI application package exposed as `from app.main import app`
 - `frontend/`: Next.js application package with the app entrypoint in `src/app`
+- `docs/SETUP.md`: local environment and startup instructions
+- `docs/USAGE.md`: operator workflow for projects, chats, executions, and runtime commands
+- `docs/GIT_OPERATIONS.md`: backend-mediated Git and PR behavior, confirmations, and auth expectations
 
-## Local Setup
+## Quick Start
 
-1. Copy `.env.example` values into local env files as needed.
-2. Install the backend package with `python -m pip install -e backend`.
+1. Start PostgreSQL with `docker compose up db` or `docker compose up`.
+2. Install backend dependencies with `python -m pip install -e backend`.
 3. Install frontend dependencies with `npm --prefix frontend install`.
-4. Optionally use `docker-compose.yml` to start PostgreSQL for local development.
+4. Run database migrations with `alembic upgrade head` from `backend/`.
+5. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000` from `backend/`.
+6. Start the frontend with `npm --prefix frontend run dev`.
 
-This scaffold intentionally provides only the package layout, entrypoints, and local-first configuration required for downstream implementation work.
+## Common Commands
+
+- Database migrations: `alembic upgrade head`
+- Backend server: `uvicorn app.main:app --host 127.0.0.1 --port 8000`
+- Frontend dev server: `npm --prefix frontend run dev`
+- Local stack with containers: `docker compose up`
+- Repository inspection concept used by the app: `git status`
+- Pull request creation command executed by the backend: `gh pr create`
+
+## Documentation
+
+- See `docs/SETUP.md` for environment files, PostgreSQL setup, and exact startup commands.
+- See `docs/USAGE.md` for the end-to-end local operator flow.
+- See `docs/GIT_OPERATIONS.md` for the Git route surface, explicit confirmation rules, and authentication caveats.

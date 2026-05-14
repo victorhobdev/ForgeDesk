@@ -1,0 +1,104 @@
+# Setup
+
+## Overview
+
+ForgeDesk runs as a local stack made up of:
+
+- PostgreSQL for persistence
+- a FastAPI backend in `backend/`
+- a Next.js frontend in `frontend/`
+- optional SWE-AF services reached by the backend over HTTP
+
+The default local operator setup is backend on `http://127.0.0.1:8000` and frontend on `http://localhost:3000`.
+
+## Environment Files
+
+Backend settings live in `backend/.env`. Start from `backend/.env.example` and update values for your machine.
+
+Important backend variables:
+
+- `DATABASE_URL=postgresql://forgedesk:forgedesk@localhost:5432/forgedesk`
+- `BACKEND_CORS_ORIGIN=http://localhost:3000`
+- `SWE_AF_BASE_URL=http://localhost:8080`
+- `SWE_PLANNER_HEALTH_URL=http://localhost:8003/health`
+- `SWE_FAST_HEALTH_URL=http://localhost:8004/health`
+
+Frontend settings live in `frontend/.env.local`. Start from `frontend/.env.local.example`.
+
+- `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`
+
+The frontend only talks to the backend base URL. It does not call SWE-AF endpoints directly.
+
+## Local Database
+
+Use Docker Compose if you want a local PostgreSQL instance managed by the repository:
+
+```bash
+docker compose up db
+```
+
+To run the full local stack in containers instead of separate terminals, use:
+
+```bash
+docker compose up
+```
+
+If you already run PostgreSQL locally, point `DATABASE_URL` at that instance instead.
+
+## Backend Install And Migrations
+
+Install the backend package from the repository root:
+
+```bash
+python -m pip install -e backend
+```
+
+Run the schema migration from `backend/`:
+
+```bash
+alembic upgrade head
+```
+
+This slice is PostgreSQL-only. `alembic upgrade head` is the expected schema setup path.
+
+## Backend Runtime
+
+Start the backend from `backend/` with the documented local port:
+
+```bash
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+The backend owns:
+
+- database access
+- SWE-AF health and execution calls
+- project path validation
+- all Git and `gh` subprocess execution
+
+## Frontend Runtime
+
+Install frontend dependencies:
+
+```bash
+npm --prefix frontend install
+```
+
+Start the frontend development server:
+
+```bash
+npm --prefix frontend run dev
+```
+
+Open the frontend in the browser and it will call the backend at `NEXT_PUBLIC_API_BASE_URL`.
+
+## Sanity Checks
+
+After startup, the main operator loop should have these runtime surfaces available:
+
+- backend health at `/health`
+- project, chat, message, and execution routes on the backend
+- backend Git status and diff routes that wrap `git status` and `git diff`
+- backend write routes that wrap commit, pull rebase, push, and PR creation
+
+For the operator workflow after startup, continue with `docs/USAGE.md`.
