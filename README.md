@@ -31,13 +31,13 @@ The current runnable slice supports:
 2. Install backend dependencies with `python -m pip install -e backend`.
 3. Install frontend dependencies with `npm --prefix frontend install`.
 4. Run database migrations with `alembic upgrade head` from `backend/`.
-5. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 9000` from `backend/`.
+5. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000` from `backend/`.
 6. Start the frontend with `npm --prefix frontend run dev`.
 
 ## Common Commands
 
 - Database migrations: `alembic upgrade head`
-- Backend server: `uvicorn app.main:app --host 127.0.0.1 --port 9000`
+- Backend server: `uvicorn app.main:app --host 127.0.0.1 --port 8000`
 - Frontend dev server: `npm --prefix frontend run dev`
 - Local stack with containers: `docker compose up`
 - Repository inspection concept used by the app: `git status`

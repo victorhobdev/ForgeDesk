@@ -9,7 +9,7 @@ ForgeDesk runs as a local stack made up of:
 - a Next.js frontend in `frontend/`
 - optional SWE-AF services reached by the backend over HTTP
 
-The default local operator setup is backend on `http://127.0.0.1:9000` and frontend on `http://localhost:3000`.
+The default local operator setup is backend on `http://127.0.0.1:8000` and frontend on `http://localhost:3000`.
 
 ## Environment Files
 
@@ -25,7 +25,7 @@ Important backend variables:
 
 Frontend settings live in `frontend/.env.local`. Start from `frontend/.env.local.example`.
 
-- `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:9000`
+- `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`
 
 The frontend only talks to the backend base URL. It does not call SWE-AF endpoints directly.
 
@@ -66,7 +66,7 @@ This slice is PostgreSQL-only. `alembic upgrade head` is the expected schema set
 Start the backend from `backend/` with the documented local port:
 
 ```bash
-uvicorn app.main:app --host 127.0.0.1 --port 9000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 The backend owns:

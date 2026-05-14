@@ -63,6 +63,6 @@ The operator documentation intentionally covers the local commands used in accep
 - `git status`
 - `gh pr create`
 - `alembic upgrade head`
-- `uvicorn app.main:app --host 127.0.0.1 --port 9000`
+- `uvicorn app.main:app --host 127.0.0.1 --port 8000`
 - `npm --prefix frontend run dev`
 - `docker compose up`

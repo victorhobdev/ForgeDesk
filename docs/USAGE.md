@@ -7,7 +7,7 @@ ForgeDesk is intended for a single local operator managing one or more local rep
 The practical local flow is:
 
 1. Start PostgreSQL, then run `alembic upgrade head`.
-2. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 9000`.
+2. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
 3. Start the frontend with `npm --prefix frontend run dev`.
 4. Register a local repository as a project.
 5. Create a chat for that project.
@@ -33,7 +33,7 @@ alembic upgrade head
 ```
 
 ```bash
-uvicorn app.main:app --host 127.0.0.1 --port 9000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 ```bash
