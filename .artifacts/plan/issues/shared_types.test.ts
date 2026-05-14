@@ -1,10 +1,22 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+declare function require(moduleName: string): any;
+
+type AssertApi = {
+  ok(value: unknown, message?: string): void;
+  equal<T>(actual: T, expected: T, message?: string): void;
+  deepEqual(actual: unknown, expected: unknown, message?: string): void;
+};
+
+type TestFn = (name: string, fn: () => void | Promise<void>) => void;
+
+const assert = require('node:assert/strict') as AssertApi;
+const testModule = require('node:test') as { default?: TestFn; test?: TestFn };
+const test = testModule.default ?? testModule.test;
+const sharedTypesModule = require('./shared_types') as Record<string, unknown>;
 
 import type {
   BranchStatus,
-  CommandRecord,
   CommandSpec,
+  CommandRecord,
   ConsolidationReportData,
   FileDispositionDecision,
   FileStateEvidence,
@@ -22,9 +34,7 @@ import {
   type ValidationSupport,
 } from './shared_types';
 
-test('shared types module exports representative branch and file contracts', async () => {
-  const sharedTypesModule = await import('./shared_types');
-
+test('shared types module exports representative branch and file contracts', () => {
   assert.ok(sharedTypesModule, 'module should import cleanly');
 
   const remediation: BranchRemediationAction = 'checkout_expected_branch';
@@ -165,4 +175,140 @@ test('shared types support final consolidation report payload structure', () => 
   assert.equal(report.noForbiddenCommandsObserved, true);
   assert.equal(report.noPushObserved, true);
   assert.equal(report.mergeReady, false);
+});
+
+test('shared types expose exhaustive architecture-defined union literals', () => {
+  assert.ok(sharedTypesModule, 'module should load without local runtime dependencies');
+
+  const branchRemediations: readonly BranchRemediationAction[] = [
+    'proceed',
+    'checkout_expected_branch',
+    'stop_for_user',
+  ];
+  const validationOutcomes: readonly ValidationOutcome[] = ['passed', 'failed', 'blocked', 'skipped'];
+  const blockerKinds: readonly BlockerKind[] = ['environment', 'defect', 'hygiene'];
+  const fileDispositions: readonly FileDisposition[] = [
+    'commit',
+    'keep_ignored',
+    'remove_from_tracking',
+    'discard_noise',
+  ];
+  const ignoreTrackingStates: readonly IgnoreTrackingState[] = [
+    'absent',
+    'ignored_untracked',
+    'ignored_tracked',
+    'present_unignored_untracked',
+    'present_unignored_tracked',
+  ];
+  const validationSupportValues: readonly ValidationSupport[] = ['supported', 'unsupported_environment'];
+  const ignorePatterns: readonly IgnoreRuleCheck['pattern'][] = [
+    '.agentfield_output.json',
+    'frontend/package-lock.json',
+    'node_modules/',
+    '.next/',
+  ];
+  const commandPurposes: readonly CommandSpec['purpose'][] = [
+    'branch_check',
+    'gitignore_check',
+    'tracking_check',
+    'staging_check',
+    'backend_router_check',
+    'backend_pytest',
+    'frontend_probe',
+    'frontend_test',
+    'frontend_build',
+    'postgres_probe',
+    'postgres_migration',
+    'postgres_schema_check',
+    'status_capture',
+    'no_push_check',
+  ];
+  const validationNames: readonly ValidationRecord['name'][] = [
+    'branch-name',
+    'gitignore-agentfield',
+    'gitignore-package-lock',
+    'gitignore-node-modules',
+    'gitignore-next',
+    'agentfield-untracked',
+    'package-lock-ignored-untracked',
+    'staged-node-modules',
+    'staged-next',
+    'backend-router',
+    'backend-pytest',
+    'frontend-route-literals',
+    'frontend-tests',
+    'frontend-build',
+    'postgres-config',
+    'postgres-migration',
+    'postgres-schema',
+    'no-forbidden-commands',
+    'no-push',
+    'final-git-status',
+  ];
+
+  assert.equal(branchRemediations.length, 3);
+  assert.equal(validationOutcomes.length, 4);
+  assert.equal(blockerKinds.length, 3);
+  assert.equal(fileDispositions.length, 4);
+  assert.equal(ignoreTrackingStates.length, 5);
+  assert.equal(validationSupportValues.length, 2);
+  assert.equal(ignorePatterns.length, 4);
+  assert.equal(commandPurposes.length, 14);
+  assert.equal(validationNames.length, 20);
+});
+
+test('shared types allow minimal empty and null edge-case report data', () => {
+  const commandSpec: CommandSpec = {
+    id: 'status-capture-1',
+    argv: ['git', 'status', '--short'] as const,
+    workingDirectory: '/host-projects/ForgeDesk',
+    forbiddenByPolicy: false,
+    purpose: 'status_capture',
+  };
+
+  const commandRecord: CommandRecord = {
+    id: commandSpec.id,
+    argv: commandSpec.argv,
+    workingDirectory: commandSpec.workingDirectory,
+    purpose: commandSpec.purpose,
+    startedAtIso: '',
+    finishedAtIso: '',
+    exitCode: 0,
+    stdout: '',
+    stderr: '',
+    forbiddenByPolicy: false,
+  };
+
+  const validation: ValidationRecord = {
+    name: 'final-git-status',
+    outcome: 'skipped',
+    blocker: null,
+    support: 'supported',
+    commandIds: [] as const,
+    summary: '',
+    detail: '',
+  };
+
+  const report: ConsolidationReportData = {
+    branch: {
+      current: 'feature/4c8133af-continue-forgedesk',
+      expected: 'feature/4c8133af-continue-forgedesk',
+      matches: true,
+      remediation: 'proceed',
+      detail: '',
+    },
+    fileDecisions: [] as const,
+    validations: [validation],
+    residualStatus: [] as const,
+    noForbiddenCommandsObserved: true,
+    noPushObserved: true,
+    mergeReady: true,
+  };
+
+  assert.equal(commandRecord.exitCode, 0);
+  assert.equal(validation.blocker, null);
+  assert.deepEqual(report.fileDecisions, []);
+  assert.deepEqual(report.residualStatus, []);
+  assert.equal(report.validations[0]?.name, 'final-git-status');
+  assert.equal(report.mergeReady, true);
 });
