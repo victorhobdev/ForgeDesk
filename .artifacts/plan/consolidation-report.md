@@ -81,8 +81,7 @@ Push/PR commands executed: none
 
 ## Residual worktree status
 ```text
- M .artifacts/plan/consolidation-report.md
-?? backend/tests/unit/test_consolidation_report_contract.py
+CLEAN
 ```
 
 ## QA follow-up for branch remediation
