@@ -195,3 +195,25 @@ export async function createPullRequest(projectId: string, input: GitCreatePrInp
     body: JSON.stringify(input),
   });
 }
+
+export const apiClient = {
+  getHealth,
+  listProjects,
+  createProject,
+  getProject,
+  listChats,
+  createChat,
+  getChat,
+  listMessages,
+  createMessage,
+  listChatExecutions,
+  createExecution,
+  getExecution,
+  refreshExecution,
+  getGitStatus,
+  getGitDiff,
+  commitGit,
+  pullRebaseGit,
+  pushGit,
+  createPullRequest,
+};
