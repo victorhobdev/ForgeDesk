@@ -1,0 +1,82 @@
+# Usage
+
+## Operator Workflow
+
+ForgeDesk is intended for a single local operator managing one or more local repositories through a backend-controlled workflow.
+
+The practical local flow is:
+
+1. Start PostgreSQL, then run `alembic upgrade head`.
+2. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 9000`.
+3. Start the frontend with `npm --prefix frontend run dev`.
+4. Register a local repository as a project.
+5. Create a chat for that project.
+6. Add a user message and optionally create a `safe_run` execution.
+7. Refresh execution state from the backend.
+8. Inspect backend-mediated Git status and diff.
+9. If needed, confirm backend write actions for commit, pull rebase, push, or PR creation.
+
+## Starting The App
+
+Minimal local startup:
+
+```bash
+docker compose up db
+python -m pip install -e backend
+npm --prefix frontend install
+```
+
+Then in separate terminals:
+
+```bash
+alembic upgrade head
+```
+
+```bash
+uvicorn app.main:app --host 127.0.0.1 --port 9000
+```
+
+```bash
+npm --prefix frontend run dev
+```
+
+If you prefer the repository-managed container stack, `docker compose up` is also supported for local development.
+
+## Projects, Chats, And Executions
+
+- A project stores a local repository path that the backend validates before Git actions are allowed.
+- A chat groups operator messages and execution history for that project.
+- Execution creation for this slice is limited to `safe_run` through backend routes.
+- SWE-AF integration is backend-only. The browser never calls SWE-AF directly.
+
+The frontend orchestration page lets you:
+
+- select or create projects
+- select or create chats
+- submit messages
+- create and refresh executions
+- inspect the latest health and Git data
+
+## Git Inspection And Actions
+
+The Git panel loads repository data through backend routes only.
+
+- Status inspection corresponds to backend execution of `git status`.
+- Diff inspection corresponds to backend execution of `git diff`.
+- Write actions require explicit confirmation and call backend routes only.
+
+Important operator expectations:
+
+- The UI does not run `git status`, `git commit`, `git push`, or `gh pr create` directly from the browser.
+- The backend is the only process allowed to perform Git or `gh` subprocess calls for the app.
+- `git push` and `gh pr create` are never automatic side effects of creating a chat, sending a message, or refreshing an execution.
+
+## Authentication And Credentials
+
+Git and GitHub authentication still come from your local environment.
+
+- `git push` succeeds only if the repository remote and your local Git credentials are already configured.
+- `gh pr create` succeeds only if the GitHub CLI is installed and authenticated for the target repository.
+- ForgeDesk does not mint credentials, prompt interactively on your behalf, or auto-trigger those commands.
+
+For the precise route and command behavior, see `docs/GIT_OPERATIONS.md`.
