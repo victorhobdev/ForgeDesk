@@ -22,20 +22,24 @@ Final canonical branch: feature/ede6af3b-continue-forgedesk
 
 ## File disposition decisions
 - File: .gitignore | Decision: keep-tracked | Reason: required ignore policy is fully present in tracked repository rules | Evidence: all required ignore rules present: .agentfield_output.json, frontend/package-lock.json, node_modules/, .next/
-- File: frontend/next-env.d.ts | Decision: commit | Reason: current frontend is a Next.js TypeScript app and this support file is source-worthy | Evidence: file exists locally, is not gitignored, and contains the standard next and next/image-types/global references.
+- File: frontend/next-env.d.ts | Decision: not-present | Reason: live frontend residue does not currently include the Next.js support file | Evidence: path is absent from the working tree, so no source-worthy support file can be committed.
 - File: .agentfield_output.json | Decision: keep-ignored-untracked | Reason: coder output is an orchestration artifact and must stay out of source control | Evidence: path is covered by .gitignore and must remain untracked even when written transiently.
-- File: frontend/package-lock.json | Decision: not-present | Reason: frontend lockfile residue is not authoritative for this recovery run | Evidence: frontend/package-lock.json is absent from the worktree and remains ignored by policy.
+- File: frontend/package-lock.json | Decision: keep-ignored-untracked | Reason: frontend lockfile residue is present locally but remains ignored by policy | Evidence: ignored=true; tracked=false; path=frontend/package-lock.json
 - File: backend/tests/ | Decision: keep-tracked | Reason: existing backend contract coverage remains authoritative | Evidence: tracked suite already covers API, schema, execution, and Git behavior.
 - File: frontend/tests/ | Decision: keep-tracked | Reason: existing frontend contract coverage remains authoritative | Evidence: tracked suite already covers API, page, and type behavior.
-- File: frontend/node_modules/** | Decision: not-present | Reason: no generated frontend residue is currently visible for this mandatory group | Evidence: no matching path is present on disk or in required status evidence.
-- File: frontend/.next/** | Decision: not-present | Reason: no generated frontend residue is currently visible for this mandatory group | Evidence: no matching path is present on disk or in required status evidence.
+- File: frontend/node_modules/** | Decision: keep-ignored-untracked | Reason: generated dependency tree is visible locally and must remain ignored and unstaged | Evidence: ignored=true; tracked=false; path=frontend/node_modules
+- File: frontend/.next/** | Decision: keep-ignored-untracked | Reason: generated Next.js build output is visible locally and must remain ignored and unstaged | Evidence: ignored=true; tracked=false; path=frontend/.next
 
 ## Files committed in this run
 - Path: .artifacts/plan/consolidation-report.md
+- Path: .artifacts/plan/file-audit.json
+- Path: backend/app/services/file_audit_service.py
+- Path: backend/tests/unit/test_file_audit_policy.py
 - Path: backend/tests/unit/test_consolidation_report_contract.py
 
 ## Files ignored or removed from tracking
 - Path: .agentfield_output.json | Action: ignored | Reason: control-plane output remains gitignored and untracked.
+- Path: frontend/next-env.d.ts | Action: left-absent | Reason: live frontend residue does not currently include the support file referenced by the original policy snapshot.
 - Path: frontend/package-lock.json | Action: left-untracked | Reason: ignored lockfile residue is out of scope and must not be regenerated.
 - Path: frontend/node_modules/** | Action: left-untracked | Reason: generated dependency trees must remain ignored and unstaged even when present locally.
 - Path: frontend/.next/** | Action: left-untracked | Reason: generated Next.js build output must remain ignored and unstaged even when present locally.
@@ -68,6 +72,9 @@ Forbidden install/update commands executed: none
 Push/PR commands executed: none
 
 ## Additional implementation beyond consolidation
+- Change: .artifacts/plan/file-audit.json
+- Change: backend/app/services/file_audit_service.py
+- Change: backend/tests/unit/test_file_audit_policy.py
 - Change: backend/tests/unit/test_consolidation_report_contract.py
 
 ## Residual worktree status
