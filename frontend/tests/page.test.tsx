@@ -371,6 +371,28 @@ test('creates execution from chat message', async () => {
   assert.ok(view.getAllByText('submitted').length >= 1);
 });
 
+test('refreshes execution from backend', async () => {
+  const { user, calls, view } = await setupPage({
+    executions: [
+      [createExecutionFixture('execution-1', 'chat-1', 'project-1', 'created')],
+      [createExecutionFixture('execution-1', 'chat-1', 'project-1', 'running')],
+    ],
+  });
+
+  await waitFor(() => {
+    assert.ok(view.getAllByText('created').length >= 1);
+  });
+
+  await user.click(view.getByRole('button', { name: 'Refresh execution' }));
+
+  await waitFor(() => {
+    assert.deepEqual(calls.refreshExecution, ['execution-1']);
+    assert.equal(calls.listChatExecutions.length >= 2, true);
+  });
+
+  assert.ok(view.getAllByText('running').length >= 1);
+});
+
 test('loads git status and diff', async () => {
   const { user, calls, view } = await setupPage({
     gitStatuses: [createGitStatus('M README.md'), createGitStatus('M README.md\nA src/app/page.tsx')],
@@ -402,12 +424,16 @@ test('requires confirmation for git write actions', async () => {
   });
 
   await user.type(view.getByLabelText('Commit message'), 'Ship it');
+  assert.equal(view.getByRole('button', { name: 'Run commit' }).hasAttribute('disabled'), true);
+
+  await user.click(view.getByLabelText('I confirm this will run git commit in the selected repository'));
   await user.click(view.getByRole('button', { name: 'Run commit' }));
   await waitFor(() => {
     assert.equal(calls.commitGit.length, 1);
   });
-  assert.equal(calls.commitGit[0]?.input.confirm, false);
+  assert.equal(calls.commitGit[0]?.input.confirm, true);
 
+  assert.equal(view.getByRole('button', { name: 'Run pull --rebase' }).hasAttribute('disabled'), true);
   await user.click(view.getByLabelText('I confirm this will run git pull --rebase'));
   await user.click(view.getByRole('button', { name: 'Run pull --rebase' }));
   await waitFor(() => {
@@ -415,14 +441,17 @@ test('requires confirmation for git write actions', async () => {
   });
   assert.equal(calls.pullRebaseGit[0]?.input.confirm, true);
 
+  assert.equal(view.getByRole('button', { name: 'Run push' }).hasAttribute('disabled'), true);
+  await user.click(view.getByLabelText('I confirm this will run git push'));
   await user.click(view.getByRole('button', { name: 'Run push' }));
   await waitFor(() => {
     assert.equal(calls.pushGit.length, 1);
   });
-  assert.equal(calls.pushGit[0]?.input.confirm, false);
+  assert.equal(calls.pushGit[0]?.input.confirm, true);
 
   await user.type(view.getByLabelText('PR title'), 'Open PR');
   await user.type(view.getByLabelText('PR body'), 'Body text');
+  assert.equal(view.getByRole('button', { name: 'Run PR create' }).hasAttribute('disabled'), true);
   await user.click(view.getByLabelText('I confirm this will run gh pr create'));
   await user.click(view.getByRole('button', { name: 'Run PR create' }));
   await waitFor(() => {

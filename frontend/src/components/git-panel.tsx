@@ -59,6 +59,7 @@ export function GitPanel({
   const [pullConfirm, setPullConfirm] = useState(false);
   const [pushConfirm, setPushConfirm] = useState(false);
   const [prConfirm, setPrConfirm] = useState(false);
+  const isDisabled = !projectId || isLoading;
 
   return (
     <section style={panelStyle} aria-labelledby="git-panel-heading">
@@ -67,7 +68,7 @@ export function GitPanel({
           <h2 id="git-panel-heading" style={{ margin: 0 }}>Git</h2>
           <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Load repository status and diff, then request backend Git operations with explicit confirmation.</p>
         </div>
-        <button type="button" disabled={!projectId} onClick={() => projectId ? onRefresh(projectId) : Promise.resolve()}>
+        <button type="button" disabled={!projectId || isLoading} onClick={() => projectId ? onRefresh(projectId) : Promise.resolve()}>
           {isLoading ? 'Loading...' : 'Refresh Git'}
         </button>
       </div>
@@ -110,6 +111,10 @@ export function GitPanel({
               return;
             }
 
+            if (!commitConfirm) {
+              return;
+            }
+
             void onCommit(projectId, { message: commitMessage, confirm: commitConfirm }).then(() => {
               setCommitMessage('');
               setCommitConfirm(false);
@@ -119,19 +124,23 @@ export function GitPanel({
           <h3 style={{ marginTop: 0 }}>Commit</h3>
           <label style={{ display: 'grid', gap: '0.25rem' }}>
             <span>Commit message</span>
-            <input style={inputStyle} value={commitMessage} onChange={(event) => setCommitMessage(event.target.value)} required disabled={!projectId} />
+            <input style={inputStyle} value={commitMessage} onChange={(event) => setCommitMessage(event.target.value)} required disabled={isDisabled} />
           </label>
           <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', margin: '0.75rem 0' }}>
-            <input type="checkbox" checked={commitConfirm} onChange={(event) => setCommitConfirm(event.target.checked)} disabled={!projectId} />
+            <input type="checkbox" checked={commitConfirm} onChange={(event) => setCommitConfirm(event.target.checked)} disabled={isDisabled} />
             <span>I confirm this will run git commit in the selected repository</span>
           </label>
-          <button type="submit" disabled={!projectId}>Run commit</button>
+          <button type="submit" disabled={isDisabled || !commitConfirm}>Run commit</button>
         </form>
 
         <form
           onSubmit={(event) => {
             event.preventDefault();
             if (!projectId) {
+              return;
+            }
+
+            if (!pullConfirm) {
               return;
             }
 
@@ -140,10 +149,10 @@ export function GitPanel({
         >
           <h3 style={{ marginTop: 0 }}>Pull rebase</h3>
           <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', margin: '0.75rem 0' }}>
-            <input type="checkbox" checked={pullConfirm} onChange={(event) => setPullConfirm(event.target.checked)} disabled={!projectId} />
+            <input type="checkbox" checked={pullConfirm} onChange={(event) => setPullConfirm(event.target.checked)} disabled={isDisabled} />
             <span>I confirm this will run git pull --rebase</span>
           </label>
-          <button type="submit" disabled={!projectId}>Run pull --rebase</button>
+          <button type="submit" disabled={isDisabled || !pullConfirm}>Run pull --rebase</button>
         </form>
 
         <form
@@ -153,21 +162,29 @@ export function GitPanel({
               return;
             }
 
+            if (!pushConfirm) {
+              return;
+            }
+
             void onPush(projectId, { confirm: pushConfirm }).then(() => setPushConfirm(false));
           }}
         >
           <h3 style={{ marginTop: 0 }}>Push</h3>
           <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', margin: '0.75rem 0' }}>
-            <input type="checkbox" checked={pushConfirm} onChange={(event) => setPushConfirm(event.target.checked)} disabled={!projectId} />
+            <input type="checkbox" checked={pushConfirm} onChange={(event) => setPushConfirm(event.target.checked)} disabled={isDisabled} />
             <span>I confirm this will run git push</span>
           </label>
-          <button type="submit" disabled={!projectId}>Run push</button>
+          <button type="submit" disabled={isDisabled || !pushConfirm}>Run push</button>
         </form>
 
         <form
           onSubmit={(event) => {
             event.preventDefault();
             if (!projectId) {
+              return;
+            }
+
+            if (!prConfirm) {
               return;
             }
 
@@ -187,21 +204,21 @@ export function GitPanel({
           <h3 style={{ marginTop: 0 }}>Create PR</h3>
           <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
             <span>PR title</span>
-            <input style={inputStyle} value={prTitle} onChange={(event) => setPrTitle(event.target.value)} required disabled={!projectId} />
+            <input style={inputStyle} value={prTitle} onChange={(event) => setPrTitle(event.target.value)} required disabled={isDisabled} />
           </label>
           <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
             <span>PR body</span>
-            <textarea style={{ ...inputStyle, minHeight: '5rem' }} value={prBody} onChange={(event) => setPrBody(event.target.value)} required disabled={!projectId} />
+            <textarea style={{ ...inputStyle, minHeight: '5rem' }} value={prBody} onChange={(event) => setPrBody(event.target.value)} required disabled={isDisabled} />
           </label>
           <label style={{ display: 'grid', gap: '0.25rem' }}>
             <span>Base branch (optional)</span>
-            <input style={inputStyle} value={prBase} onChange={(event) => setPrBase(event.target.value)} disabled={!projectId} />
+            <input style={inputStyle} value={prBase} onChange={(event) => setPrBase(event.target.value)} disabled={isDisabled} />
           </label>
           <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', margin: '0.75rem 0' }}>
-            <input type="checkbox" checked={prConfirm} onChange={(event) => setPrConfirm(event.target.checked)} disabled={!projectId} />
+            <input type="checkbox" checked={prConfirm} onChange={(event) => setPrConfirm(event.target.checked)} disabled={isDisabled} />
             <span>I confirm this will run gh pr create</span>
           </label>
-          <button type="submit" disabled={!projectId}>Run PR create</button>
+          <button type="submit" disabled={isDisabled || !prConfirm}>Run PR create</button>
         </form>
       </div>
 
