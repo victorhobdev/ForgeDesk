@@ -18,7 +18,6 @@ export interface ConsolidationPolicy {
 }
 
 const EXPECTED_BRANCH = 'feature/4c8133af-continue-forgedesk';
-const SAFE_CHECKOUT_BRANCH = 'feature/ede6af3b-continue-forgedesk';
 
 const FRONTEND_ENVIRONMENT_COMMAND_HINTS = [/tsx/i, /next/i, /npm/i, /frontend/i];
 const ASSERTION_FAILURE_HINTS = [
@@ -119,10 +118,6 @@ export const consolidationPolicy: ConsolidationPolicy = {
   decideBranchRemediation(currentBranch: string): BranchRemediationAction {
     if (currentBranch === EXPECTED_BRANCH) {
       return 'proceed';
-    }
-
-    if (currentBranch === SAFE_CHECKOUT_BRANCH) {
-      return 'checkout_expected_branch';
     }
 
     return 'stop_for_user';

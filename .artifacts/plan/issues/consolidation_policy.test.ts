@@ -27,10 +27,10 @@ function validation(overrides: Partial<ValidationRecord> & Pick<ValidationRecord
   };
 }
 
-test('decideBranchRemediation is table-driven for proceed, safe checkout, and stop cases', () => {
+test('decideBranchRemediation only proceeds on the expected branch and otherwise stops for user review', () => {
   const cases = [
     ['feature/4c8133af-continue-forgedesk', 'proceed'],
-    ['feature/ede6af3b-continue-forgedesk', 'checkout_expected_branch'],
+    ['feature/ede6af3b-continue-forgedesk', 'stop_for_user'],
     ['feature/some-other-branch', 'stop_for_user'],
     ['', 'stop_for_user'],
   ] as const;

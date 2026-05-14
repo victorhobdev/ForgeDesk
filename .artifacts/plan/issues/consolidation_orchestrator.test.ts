@@ -56,9 +56,6 @@ function createTestPolicy() {
       if (currentBranch === 'feature/4c8133af-continue-forgedesk') {
         return 'proceed';
       }
-      if (currentBranch === 'feature/ede6af3b-continue-forgedesk') {
-        return 'checkout_expected_branch';
-      }
       return 'stop_for_user';
     },
     classifyBlockerFromCommandFailure(command, stderr, stdout) {
@@ -305,6 +302,33 @@ test('branch stop flow writes canonical artifacts and stops before validations',
 
   const ledgerFile = JSON.parse(await readFile(CANONICAL_LEDGER_PATH, 'utf8'));
   assert.deepEqual(ledgerFile, []);
+});
+
+test('same-HEAD checkout remediation is driven by repository auditor evidence rather than branch name alone', async () => {
+  const { orchestrator, calls, reportSnapshots } = createHarness({
+    branchStatus: makeBranchStatus({
+      current: 'feature/ede6af3b-continue-forgedesk',
+      matches: false,
+      remediation: 'checkout_expected_branch',
+      detail: 'Current branch feature/ede6af3b-continue-forgedesk can safely check out feature/4c8133af-continue-forgedesk because both branches point at abc123.',
+    }),
+  });
+
+  orchestrator.execFile = async (file, args) => {
+    assert.equal(file, 'git');
+    assert.deepEqual(args, ['checkout', 'feature/4c8133af-continue-forgedesk']);
+    return { stdout: 'Switched to branch feature/4c8133af-continue-forgedesk\n', stderr: '' };
+  };
+
+  await orchestrator.run();
+
+  assert.equal(calls[0], 'readBranchStatus');
+  const finalReport = reportSnapshots.at(-1);
+  assert.equal(finalReport.branch.current, 'feature/4c8133af-continue-forgedesk');
+  assert.equal(finalReport.branch.matches, true);
+  assert.equal(finalReport.validations[0].name, 'branch-name');
+  assert.equal(finalReport.validations[0].outcome, 'passed');
+  assert.match(finalReport.validations[0].detail, /HEAD equivalence/i);
 });
 
 test('proceed flow executes collaborators in required order and writes both evidence artifacts', async () => {
