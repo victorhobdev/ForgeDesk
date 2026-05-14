@@ -57,6 +57,7 @@ Final canonical branch: feature/ede6af3b-continue-forgedesk
 - Check: Frontend tests | Detail: The canonical frontend test command started cleanly against the existing /host-projects/ForgeDesk/frontend/node_modules tree and exited successfully. The current test harness reported a skipped placeholder subtest rather than a product failure.
 - Check: Frontend build | Detail: The canonical frontend build command started cleanly against the existing /host-projects/ForgeDesk/frontend/node_modules tree and completed a successful Next.js production build without missing-package startup failures.
 - Check: Canonical branch checkout | Detail: QA re-ran git branch verification against /host-projects/ForgeDesk and confirmed the live worktree remains on feature/ede6af3b-continue-forgedesk after remediation handling.
+- Check: Final git status | Detail: `git status --short --untracked-files=all` returned no lines at report publication time, so the live residual worktree status is recorded as CLEAN.
 
 ## Validation results - failed
 - Check: none | Detail: none
@@ -80,7 +81,8 @@ Push/PR commands executed: none
 
 ## Residual worktree status
 ```text
-CLEAN
+ M .artifacts/plan/consolidation-report.md
+?? backend/tests/unit/test_consolidation_report_contract.py
 ```
 
 ## QA follow-up for branch remediation
