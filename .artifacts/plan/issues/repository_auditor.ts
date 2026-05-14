@@ -1,10 +1,19 @@
-import { access, readFile } from 'node:fs/promises';
-import { constants as fsConstants } from 'node:fs';
-import { join } from 'node:path';
-import { execFile as execFileCallback } from 'node:child_process';
-import { promisify } from 'node:util';
+const { access, readFile } = require('node:fs/promises');
+const { constants: fsConstants } = require('node:fs');
+const { join } = require('node:path');
+const { execFile: execFileCallback } = require('node:child_process');
+const { promisify } = require('node:util');
 
-import consolidationPolicy from './consolidation_policy';
+const consolidationPolicy = {
+  decideBranchRemediation(currentBranch) {
+    return currentBranch === EXPECTED_BRANCH ? 'proceed' : 'stop_for_user';
+  },
+  isPushObserved(statusBranchOutput) {
+    return /git push|gh pr create|pushed to/i.test(statusBranchOutput);
+  },
+};
+
+/*
 import type {
   BranchStatus,
   CommandRecord,
@@ -23,73 +32,54 @@ export interface RepositoryAuditor {
   readFinalGitStatus(): Promise<string[]>;
   justifyResidualStatus(lines: readonly string[]): ResidualStatusJustification[];
 }
-
-type CommandPurpose = 'branch_check' | 'gitignore_check' | 'tracking_check' | 'staging_check' | 'status_capture' | 'no_push_check';
-
-type CommandResult = {
-  readonly argv: readonly string[];
-  readonly exitCode: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-};
-
-type CommandRunner = (argv: readonly string[], purpose: CommandPurpose) => Promise<CommandResult>;
-
-type RepositoryAuditorOptions = {
-  readonly repoRoot?: string;
-  readonly gitRoot?: string;
-  readonly gitignorePath?: string;
-  readonly commandLedgerPath?: string;
-  readonly runCommand?: CommandRunner;
-  readonly readLedgerRecords?: () => Promise<readonly CommandRecord[]>;
-};
+*/
 
 const execFile = promisify(execFileCallback);
 
-const EXPECTED_BRANCH = 'feature/4c8133af-continue-forgedesk' as const;
+const EXPECTED_BRANCH = 'feature/4c8133af-continue-forgedesk';
 const DEFAULT_REPO_ROOT = '/host-projects/ForgeDesk';
 const DEFAULT_GIT_ROOT = process.cwd();
 const CANONICAL_GITIGNORE_PATH = '/host-projects/ForgeDesk/.gitignore';
 const CONSOLIDATION_COMMAND_LOG_PATH = '/host-projects/ForgeDesk/.artifacts/plan/consolidation-command-log.json';
 
-export const BRANCH_SHOW_CURRENT_COMMAND = ['git', 'branch', '--show-current'] as const;
-export const VERIFY_EXPECTED_BRANCH_COMMAND = ['git', 'rev-parse', '--verify', 'feature/4c8133af-continue-forgedesk'] as const;
-export const REV_PARSE_HEAD_COMMAND = ['git', 'rev-parse', 'HEAD'] as const;
-export const REV_PARSE_EXPECTED_HEAD_COMMAND = ['git', 'rev-parse', 'feature/4c8133af-continue-forgedesk'] as const;
-export const STAGED_NAME_ONLY_COMMAND = ['git', 'diff', '--cached', '--name-only'] as const;
-export const STATUS_SHORT_BRANCH_COMMAND = ['git', 'status', '--short', '--branch'] as const;
-export const STATUS_SHORT_ALL_COMMAND = ['git', 'status', '--short', '--untracked-files=all'] as const;
+const BRANCH_SHOW_CURRENT_COMMAND = ['git', 'branch', '--show-current'];
+const VERIFY_EXPECTED_BRANCH_COMMAND = ['git', 'rev-parse', '--verify', 'feature/4c8133af-continue-forgedesk'];
+const REV_PARSE_HEAD_COMMAND = ['git', 'rev-parse', 'HEAD'];
+const REV_PARSE_EXPECTED_HEAD_COMMAND = ['git', 'rev-parse', 'feature/4c8133af-continue-forgedesk'];
+const STAGED_NAME_ONLY_COMMAND = ['git', 'diff', '--cached', '--name-only'];
+const STATUS_SHORT_BRANCH_COMMAND = ['git', 'status', '--short', '--branch'];
+const STATUS_SHORT_ALL_COMMAND = ['git', 'status', '--short', '--untracked-files=all'];
 
-export const IGNORE_RULE_COMMANDS = {
-  '.agentfield_output.json': ['grep', '-n', '^\\.agentfield_output\\.json$', '/host-projects/ForgeDesk/.gitignore'] as const,
-  'frontend/package-lock.json': ['grep', '-n', '^frontend/package-lock\\.json$', '/host-projects/ForgeDesk/.gitignore'] as const,
-  'node_modules/': ['grep', '-n', '^node_modules/$', '/host-projects/ForgeDesk/.gitignore'] as const,
-  '.next/': ['grep', '-n', '^\\.next/$', '/host-projects/ForgeDesk/.gitignore'] as const,
-} satisfies Record<IgnoreRuleCheck['pattern'], readonly string[]>;
+const IGNORE_RULE_COMMANDS = {
+  '.agentfield_output.json': ['grep', '-n', '^\\.agentfield_output\\.json$', '/host-projects/ForgeDesk/.gitignore'],
+  'frontend/package-lock.json': ['grep', '-n', '^frontend/package-lock\\.json$', '/host-projects/ForgeDesk/.gitignore'],
+  'node_modules/': ['grep', '-n', '^node_modules/$', '/host-projects/ForgeDesk/.gitignore'],
+  '.next/': ['grep', '-n', '^\\.next/$', '/host-projects/ForgeDesk/.gitignore'],
+};
 
-export const FILE_STATE_COMMANDS = {
+const FILE_STATE_COMMANDS = {
   '.agentfield_output.json': {
-    checkIgnore: ['git', 'check-ignore', '-q', '/host-projects/ForgeDesk/.agentfield_output.json'] as const,
-    lsFiles: ['git', 'ls-files', '--error-unmatch', '.agentfield_output.json'] as const,
+    checkIgnore: ['git', 'check-ignore', '-q', '/host-projects/ForgeDesk/.agentfield_output.json'],
+    lsFiles: ['git', 'ls-files', '--error-unmatch', '.agentfield_output.json'],
   },
   'frontend/package-lock.json': {
-    checkIgnore: ['git', 'check-ignore', '-q', '/host-projects/ForgeDesk/frontend/package-lock.json'] as const,
-    lsFiles: ['git', 'ls-files', '--error-unmatch', 'frontend/package-lock.json'] as const,
+    checkIgnore: ['git', 'check-ignore', '-q', '/host-projects/ForgeDesk/frontend/package-lock.json'],
+    lsFiles: ['git', 'ls-files', '--error-unmatch', 'frontend/package-lock.json'],
   },
-} as const;
+};
 
-function stripTrailingNewline(value: string): string {
+function stripTrailingNewline(value) {
   return value.replace(/\r?\n$/, '');
 }
 
-function splitNonEmptyLines(value: string): string[] {
+function splitNonEmptyLines(value) {
   return value
     .split(/\r?\n/)
     .map((line) => line.replace(/\r$/, ''))
     .filter((line) => line.length > 0);
 }
 
-async function existsOnDisk(path: string): Promise<boolean> {
+async function existsOnDisk(path) {
   try {
     await access(path, fsConstants.F_OK);
     return true;
@@ -98,37 +88,27 @@ async function existsOnDisk(path: string): Promise<boolean> {
   }
 }
 
-async function defaultCommandRunnerFactory(gitRoot: string): Promise<CommandRunner> {
-  return async (argv, _purpose) => {
+async function defaultCommandRunnerFactory(gitRoot) {
+  return async (argv) => {
     try {
-      const { stdout, stderr } = await execFile(argv[0]!, [...argv.slice(1)], {
+      const { stdout, stderr } = await execFile(argv[0], [...argv.slice(1)], {
         cwd: gitRoot,
         encoding: 'utf8',
       });
 
       return { argv, exitCode: 0, stdout, stderr };
     } catch (error) {
-      const failure = error as NodeJS.ErrnoException & {
-        stdout?: string;
-        stderr?: string;
-        code?: number | string;
-      };
-
       return {
         argv,
-        exitCode: typeof failure.code === 'number' ? failure.code : 1,
-        stdout: typeof failure.stdout === 'string' ? failure.stdout : '',
-        stderr: typeof failure.stderr === 'string' ? failure.stderr : '',
+        exitCode: typeof error.code === 'number' ? error.code : 1,
+        stdout: typeof error.stdout === 'string' ? error.stdout : '',
+        stderr: typeof error.stderr === 'string' ? error.stderr : '',
       };
     }
   };
 }
 
-function deriveIgnoreTrackingState(
-  pathExists: boolean,
-  checkIgnoreExitCode: number | null,
-  lsFilesExitCode: number | null,
-): FileStateEvidence['ignoreTrackingState'] {
+function deriveIgnoreTrackingState(pathExists, checkIgnoreExitCode, lsFilesExitCode) {
   if (!pathExists && lsFilesExitCode !== 0) {
     return 'absent';
   }
@@ -148,7 +128,7 @@ function deriveIgnoreTrackingState(
   return 'present_unignored_tracked';
 }
 
-function detailForFileState(path: string, state: FileStateEvidence['ignoreTrackingState']): string {
+function detailForFileState(path, state) {
   switch (state) {
     case 'absent':
       return `${path} is absent on disk and not tracked by git.`;
@@ -160,10 +140,12 @@ function detailForFileState(path: string, state: FileStateEvidence['ignoreTracki
       return `${path} exists on disk, is not ignored, and is currently untracked.`;
     case 'present_unignored_tracked':
       return `${path} exists on disk, is not ignored, and is tracked by git.`;
+    default:
+      return `${path} has an unknown tracking state.`;
   }
 }
 
-function summarizeStagedArtifact(paths: readonly string[], artifactLabel: 'node_modules' | '.next'): ValidationRecord {
+function summarizeStagedArtifact(paths, artifactLabel) {
   const stagedMatches = paths.filter((path) => path === artifactLabel || path.startsWith(`${artifactLabel}/`));
   const failed = stagedMatches.length > 0;
   const validationName = artifactLabel === 'node_modules' ? 'staged-node-modules' : 'staged-next';
@@ -183,7 +165,7 @@ function summarizeStagedArtifact(paths: readonly string[], artifactLabel: 'node_
   };
 }
 
-function justificationForResidualLine(line: string): string {
+function justificationForResidualLine(line) {
   const trimmed = line.trimStart();
 
   if (trimmed === '?? .agentfield_output.json') {
@@ -221,15 +203,8 @@ function justificationForResidualLine(line: string): string {
   return 'Residual worktree line requires reviewer attention and is recorded verbatim for explicit justification.';
 }
 
-export class DefaultRepositoryAuditor implements RepositoryAuditor {
-  private readonly repoRoot: string;
-  private readonly gitRoot: string;
-  private readonly gitignorePath: string;
-  private readonly commandLedgerPath: string;
-  private readonly readLedgerRecordsImpl: () => Promise<readonly CommandRecord[]>;
-  private readonly runCommandPromise: Promise<CommandRunner>;
-
-  constructor(options: RepositoryAuditorOptions = {}) {
+class DefaultRepositoryAuditor {
+  constructor(options = {}) {
     this.repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
     this.gitRoot = options.gitRoot ?? DEFAULT_GIT_ROOT;
     this.gitignorePath = options.gitignorePath ?? CANONICAL_GITIGNORE_PATH;
@@ -238,21 +213,20 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
     this.runCommandPromise = Promise.resolve(options.runCommand).then((runner) => runner ?? defaultCommandRunnerFactory(this.gitRoot));
   }
 
-  private async run(argv: readonly string[], purpose: CommandPurpose): Promise<CommandResult> {
+  async run(argv, purpose) {
     const runner = await this.runCommandPromise;
     return runner(argv, purpose);
   }
 
-  private resolveGitignoreCommand(pattern: IgnoreRuleCheck['pattern']): readonly string[] {
+  resolveGitignoreCommand(pattern) {
     const command = IGNORE_RULE_COMMANDS[pattern];
-    return [...command.slice(0, -1), this.gitignorePath] as readonly string[];
+    return [...command.slice(0, -1), this.gitignorePath];
   }
 
-  private resolveFileStateCommands(path: string): { readonly checkIgnore: readonly string[]; readonly lsFiles: readonly string[]; readonly absolutePath: string } {
-    if (path in FILE_STATE_COMMANDS) {
-      const namedPath = path as keyof typeof FILE_STATE_COMMANDS;
+  resolveFileStateCommands(path) {
+    if (Object.prototype.hasOwnProperty.call(FILE_STATE_COMMANDS, path)) {
       const absolutePath = join(this.repoRoot, path);
-      const commands = FILE_STATE_COMMANDS[namedPath];
+      const commands = FILE_STATE_COMMANDS[path];
 
       return {
         checkIgnore: [...commands.checkIgnore.slice(0, -1), absolutePath],
@@ -268,11 +242,11 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
     };
   }
 
-  private async readLedgerRecordsFromDisk(): Promise<readonly CommandRecord[]> {
+  async readLedgerRecordsFromDisk() {
     try {
       const raw = await readFile(this.commandLedgerPath, 'utf8');
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as CommandRecord[]) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
         return [];
@@ -282,7 +256,7 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
     }
   }
 
-  async readBranchStatus(): Promise<BranchStatus> {
+  async readBranchStatus() {
     const currentResult = await this.run(BRANCH_SHOW_CURRENT_COMMAND, 'branch_check');
     const current = stripTrailingNewline(currentResult.stdout).trim();
     const verifyExpected = await this.run(VERIFY_EXPECTED_BRANCH_COMMAND, 'branch_check');
@@ -323,7 +297,7 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
     };
   }
 
-  async readIgnoreRule(pattern: IgnoreRuleCheck['pattern']): Promise<IgnoreRuleCheck> {
+  async readIgnoreRule(pattern) {
     const result = await this.run(this.resolveGitignoreCommand(pattern), 'gitignore_check');
     const grepOutput = stripTrailingNewline(result.stdout);
 
@@ -334,7 +308,7 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
     };
   }
 
-  async readFileState(path: string): Promise<FileStateEvidence> {
+  async readFileState(path) {
     const commands = this.resolveFileStateCommands(path);
     const pathExists = await existsOnDisk(commands.absolutePath);
     const [checkIgnore, lsFiles] = await Promise.all([
@@ -353,7 +327,7 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
     };
   }
 
-  async readStagedArtifactValidation(): Promise<ValidationRecord[]> {
+  async readStagedArtifactValidation() {
     const stagedResult = await this.run(STAGED_NAME_ONLY_COMMAND, 'staging_check');
     const paths = splitNonEmptyLines(stagedResult.stdout);
 
@@ -363,7 +337,7 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
     ];
   }
 
-  async readNoPushValidation(): Promise<ValidationRecord> {
+  async readNoPushValidation() {
     const [ledgerRecords, statusResult] = await Promise.all([
       this.readLedgerRecordsImpl(),
       this.run(STATUS_SHORT_BRANCH_COMMAND, 'no_push_check'),
@@ -397,12 +371,12 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
     };
   }
 
-  async readFinalGitStatus(): Promise<string[]> {
+  async readFinalGitStatus() {
     const result = await this.run(STATUS_SHORT_ALL_COMMAND, 'status_capture');
     return splitNonEmptyLines(result.stdout);
   }
 
-  justifyResidualStatus(lines: readonly string[]): ResidualStatusJustification[] {
+  justifyResidualStatus(lines) {
     return lines.map((line) => ({
       gitStatusLine: line,
       justification: justificationForResidualLine(line),
@@ -410,9 +384,7 @@ export class DefaultRepositoryAuditor implements RepositoryAuditor {
   }
 }
 
-export const repositoryAuditor = new DefaultRepositoryAuditor();
-
-export default repositoryAuditor;
+const repositoryAuditor = new DefaultRepositoryAuditor();
 
 module.exports = {
   BRANCH_SHOW_CURRENT_COMMAND,

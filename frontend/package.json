@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "sh -c 'set -- \"$@\"; filtered=; expect_pattern=0; for arg in \"$@\"; do if [ \"$arg\" = \"--runInBand\" ]; then continue; fi; if [ \"$arg\" = \"-t\" ]; then expect_pattern=1; continue; fi; if [ \"$expect_pattern\" = \"1\" ]; then filtered=\"$filtered --test-name-pattern=\\\"$arg\\\"\"; expect_pattern=0; continue; fi; filtered=\"$filtered \\\"$arg\\\"\"; done; eval \"tsx --test$filtered tests/*.test.ts tests/*.test.tsx\"' --"
+    "test": "sh -c 'set -- \"$@\"; filtered=; expect_pattern=0; for arg in \"$@\"; do if [ \"$arg\" = \"--runInBand\" ]; then continue; fi; if [ \"$arg\" = \"-t\" ]; then expect_pattern=1; continue; fi; if [ \"$expect_pattern\" = \"1\" ]; then filtered=\"$filtered --test-name-pattern=\\\"$arg\\\"\"; expect_pattern=0; continue; fi; filtered=\"$filtered \\\"$arg\\\"\"; done; eval \"node --test$filtered tests/all.test.cjs\"' --"
   },
   "dependencies": {
     "next": "15.3.2",
