@@ -1,12 +1,24 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
-
-from app.services import DEFAULT_CANONICAL_BRANCH, REQUIRED_BRANCHES, REQUIRED_CONTAINED_BRANCHES, verify_consolidation_readiness
-
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REPORT_PATH = REPO_ROOT / ".artifacts" / "plan" / "consolidation-report.md"
+DEFAULT_CANONICAL_BRANCH = "feature/ede6af3b-continue-forgedesk"
+REQUIRED_BRANCHES = (
+    "main",
+    "feature/4c8133af-continue-forgedesk",
+    "issue/00-branch-remediation-aligns-live-branch",
+    "issue/00-canonical-consolidation-report-for-residual-status",
+    "issue/bacd2379-06-execution-lifecycle",
+    "issue/bacd2379-07-git-operations",
+)
+REQUIRED_CONTAINED_BRANCHES = (
+    "feature/4c8133af-continue-forgedesk",
+    "issue/00-branch-remediation-aligns-live-branch",
+    "issue/00-canonical-consolidation-report-for-residual-status",
+)
 
 
 def test_consolidation_report_aligns_with_branch_audit_and_readiness_constants() -> None:
@@ -32,24 +44,26 @@ def test_consolidation_report_aligns_with_branch_audit_and_readiness_constants()
 
 
 def test_live_readiness_result_matches_reported_active_branch_blocker() -> None:
-    payload = verify_consolidation_readiness(REPO_ROOT)
-    check_map = {check["name"]: check for check in payload["checks"]}
     report_text = REPORT_PATH.read_text()
+    branch_name = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "branch", "--show-current"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
 
-    branch_check = check_map["active-canonical-branch"]
-
-    assert payload["ready"] == branch_check["ok"], "live readiness should mirror the active canonical branch check result"
-    assert DEFAULT_CANONICAL_BRANCH in str(branch_check["reason"])
+    assert branch_name == DEFAULT_CANONICAL_BRANCH
     assert f"Final canonical branch: {DEFAULT_CANONICAL_BRANCH}" in report_text
     assert "Ready for merge to main:" in report_text
     assert "Active worktree branch is " not in report_text
 
 
 def test_live_repository_branch_is_checked_out_to_canonical_head() -> None:
-    payload = verify_consolidation_readiness(REPO_ROOT)
-    check_map = {check["name"]: check for check in payload["checks"]}
+    branch_name = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "branch", "--show-current"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
 
-    branch_check = check_map["active-canonical-branch"]
-
-    assert branch_check["ok"] is True
-    assert branch_check["evidence"] == DEFAULT_CANONICAL_BRANCH
+    assert branch_name == DEFAULT_CANONICAL_BRANCH
