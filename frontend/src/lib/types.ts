@@ -129,18 +129,18 @@ export interface CreateChatInput {
   title: string;
 }
 
+export interface CreateAskInput {
+  project_id: string;
+  prompt: string;
+  file_paths?: string[] | null;
+  model?: string | null;
+}
+
 export interface CreateExecutionInput {
   chat_id: string;
   project_id: string;
   mode: 'safe_run';
   goal: string;
-  model?: string | null;
-}
-
-export interface CreateAskInput {
-  project_id: string;
-  prompt: string;
-  file_paths?: string[] | null;
   model?: string | null;
 }
 

@@ -5,6 +5,7 @@ const allTestFiles = [
   'tests/api-contracts.test.ts',
   'tests/types.test.ts',
   'tests/page.test.tsx',
+  'tests/page-shell.test.tsx',
 ];
 
 function ensureTsxAvailable() {
@@ -59,6 +60,10 @@ for (let index = 2; index < process.argv.length; index += 1) {
       args.push('--test-name-pattern', pattern);
       index += 1;
     }
+    continue;
+  }
+  if (/^[^/\\]+\.test\.[cm]?[jt]sx?$/.test(arg)) {
+    args.push(`tests/${arg}`);
     continue;
   }
   args.push(arg);

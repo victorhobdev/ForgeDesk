@@ -13,7 +13,9 @@ export interface ChatPanelProps {
   onSelectChat: (chatId: string) => void;
   onCreateChat: (projectId: string, input: CreateChatInput) => Promise<void>;
   onCreateMessage: (chatId: string, input: CreateMessageInput) => Promise<void>;
-  onAsk: (chatId: string, input: CreateAskInput) => Promise<void>;
+  onAsk?: (chatId: string, input: CreateAskInput) => Promise<unknown>;
+  showChatManagement?: boolean;
+  showConversation?: boolean;
 }
 
 const panelStyle = {
@@ -42,6 +44,8 @@ export function ChatPanel({
   onCreateChat,
   onCreateMessage,
   onAsk,
+  showChatManagement = true,
+  showConversation = true,
 }: ChatPanelProps) {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -75,7 +79,7 @@ export function ChatPanel({
     setIsCreatingMessage(true);
     try {
       if (mode === 'ask') {
-        if (!projectId) {
+        if (!projectId || !onAsk) {
           return;
         }
 
@@ -114,57 +118,67 @@ export function ChatPanel({
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
         <div>
           <h2 id="chat-panel-heading" style={{ margin: 0 }}>Chats</h2>
-          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Ask quick read-only questions or start a slower Build execution.</p>
+          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>
+            {showChatManagement && showConversation
+              ? 'Ask quick read-only questions or start a slower Build execution.'
+              : showChatManagement
+                ? 'Select or create a chat for the current project before composing the next request.'
+                : 'Write a message for the selected chat, then Ask or Build the next workflow step.'}
+          </p>
         </div>
         {isLoadingChats ? <span>Loading chats...</span> : null}
       </div>
 
       {error ? <p role="alert">{error}</p> : null}
 
-      <form onSubmit={handleCreateChat} style={{ marginTop: '1rem' }}>
-        <label style={{ display: 'grid', gap: '0.25rem' }}>
-          <span>Chat title</span>
-          <input
-            style={inputStyle}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            required
-            disabled={!projectId || isCreatingChat}
-          />
-        </label>
-        <button type="submit" disabled={!projectId || isCreatingChat} style={{ marginTop: '0.75rem' }}>
-          {isCreatingChat ? 'Creating...' : 'Create chat'}
-        </button>
-      </form>
+      {showChatManagement ? (
+        <>
+          <form onSubmit={handleCreateChat} style={{ marginTop: '1rem' }}>
+            <label style={{ display: 'grid', gap: '0.25rem' }}>
+              <span>Chat title</span>
+              <input
+                style={inputStyle}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                required
+                disabled={!projectId || isCreatingChat}
+              />
+            </label>
+            <button type="submit" disabled={!projectId || isCreatingChat} style={{ marginTop: '0.75rem' }}>
+              {isCreatingChat ? 'Creating...' : 'Create chat'}
+            </button>
+          </form>
 
-      <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'minmax(0, 0.9fr) minmax(0, 1.1fr)', marginTop: '1rem' }}>
-        <div>
-          <h3 style={{ marginTop: 0 }}>Chat list</h3>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
-            {chats.map((chat) => (
-              <li key={chat.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelectChat(chat.id)}
-                  aria-pressed={selectedChatId === chat.id}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    border: selectedChatId === chat.id ? '2px solid #8250df' : '1px solid #d0d7de',
-                    borderRadius: '10px',
-                    padding: '0.75rem',
-                    background: selectedChatId === chat.id ? '#fbefff' : '#f6f8fa',
-                  }}
-                >
-                  <strong>{chat.title}</strong>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!isLoadingChats && chats.length === 0 ? <p>No chats yet.</p> : null}
-        </div>
+          <div style={{ marginTop: '1rem' }}>
+            <h3 style={{ marginTop: 0 }}>Chat list</h3>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
+              {chats.map((chat) => (
+                <li key={chat.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectChat(chat.id)}
+                    aria-pressed={selectedChatId === chat.id}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      border: selectedChatId === chat.id ? '2px solid #8250df' : '1px solid #d0d7de',
+                      borderRadius: '10px',
+                      padding: '0.75rem',
+                      background: selectedChatId === chat.id ? '#fbefff' : '#f6f8fa',
+                    }}
+                  >
+                    <strong>{chat.title}</strong>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {!isLoadingChats && chats.length === 0 ? <p>No chats yet.</p> : null}
+          </div>
+        </>
+      ) : null}
 
-        <div>
+      {showConversation ? (
+        <div style={{ marginTop: '1rem' }}>
           <h3 style={{ marginTop: 0 }}>Messages</h3>
           {isLoadingMessages ? <p>Loading messages...</p> : null}
           <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 1rem', display: 'grid', gap: '0.5rem' }}>
@@ -247,7 +261,7 @@ export function ChatPanel({
             </button>
           </form>
         </div>
-      </div>
+      ) : null}
     </section>
   );
 }
