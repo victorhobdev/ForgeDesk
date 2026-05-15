@@ -25,7 +25,7 @@ const detailCardStyle = {
 };
 
 const stateCopy: Record<'empty' | 'active' | 'success' | 'failure', string> = {
-  empty: 'No Build execution selected. Ask replies appear in the conversation, not here.',
+  empty: 'No executions yet. Ask replies appear in the conversation, not here.',
   active: 'Build in progress.',
   success: 'Build completed successfully.',
   failure: 'Build finished with a failure state.',
@@ -69,7 +69,7 @@ export function ExecutionPanel({
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
         <div>
           <h2 id="execution-panel-heading" style={{ margin: 0 }}>Executions</h2>
-          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Track Build executions only. Ask replies appear in the conversation timeline instead of this panel.</p>
+          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Track the latest safe-run execution. No executions yet means Ask stayed read-only or Build has not been started. Ask replies appear in the conversation timeline instead of this panel.</p>
         </div>
         {isLoading ? <span>Loading executions...</span> : null}
       </div>
@@ -122,7 +122,10 @@ export function ExecutionPanel({
               </button>
             </>
           ) : (
-            <p>{stateCopy.empty}</p>
+            <>
+              <p>No executions yet.</p>
+              <p>{stateCopy.empty}</p>
+            </>
           )}
         </div>
       </div>

@@ -9,12 +9,14 @@ The practical local flow is:
 1. Start PostgreSQL, then run `alembic upgrade head`.
 2. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
 3. Start the frontend with `pnpm --dir frontend dev`.
-4. Register a local repository as a project.
+4. Register a local repository as a project with a Compose-safe path such as `/host-projects/ForgeDesk` when the backend runs in Docker Compose.
 5. Create a chat for that project.
-6. Use Ask / Read-only for quick questions, or Build for a `safe_run` execution.
+6. Use Ask / Read-only for quick questions, or switch to Build for an explicit `safe_run` execution.
 7. Refresh execution state from the backend.
 8. Inspect backend-mediated Git status and diff.
 9. If needed, confirm backend write actions for commit, pull rebase, push, or PR creation.
+
+In Docker Compose, register both `host_path` and `container_path` with the mounted container path, for example `/host-projects/ForgeDesk`. Do not paste a direct Windows host path in that mode; Windows paths only work when the backend is running outside Docker.
 
 ## Starting The App
 
@@ -42,14 +44,17 @@ pnpm --dir frontend dev
 
 If you prefer the repository-managed container stack, `docker compose up` is also supported for local development.
 
+If you use Compose for the full stack, prefer `docker compose up -d --build` so the backend, frontend, and database all start with the current images.
+
 Frontend dependencies are managed with pnpm. Keep `frontend/pnpm-lock.yaml` versioned, and do not commit generated `node_modules/` or `.next/` directories.
 
 ## Projects, Chats, And Modes
 
 - A project stores a local repository path that the backend validates before Git actions are allowed.
 - A chat groups operator messages and execution history for that project.
-- Ask / Read-only is the default chat mode. It reads selected safe text files, stores the user prompt and assistant response, and does not create a SWE-AF execution.
-- Build mode keeps using the existing `safe_run` SWE-AF execution flow. It is slower and can modify files.
+- Ask / Read-only is the default chat mode. It is a prompt-first, read-only path that can optionally read safe text files inside the registered project, stores the user prompt plus assistant response, and does not create a SWE-AF execution.
+- If the Ask provider is not configured, the chat still records the Ask turn and the assistant response is exactly `Ask provider is not configured.`.
+- Build is the explicit execution mode. It keeps using the existing `safe_run` SWE-AF execution flow. It is slower and can modify files.
 - Execution creation for this slice is limited to `safe_run` through backend routes.
 - SWE-AF integration is backend-only. The browser never calls SWE-AF directly.
 
