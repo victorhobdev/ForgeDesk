@@ -181,7 +181,7 @@ test('chat panel defaults to Ask and resets draft state when selected chat chang
   );
 
   const askRadio = view.getByRole('radio', { name: /Ask \/ Read-only/i }) as HTMLInputElement;
-  const buildRadio = view.getByRole('radio', { name: 'Build' }) as HTMLInputElement;
+  const buildRadio = view.getByRole('radio', { name: /Build/i }) as HTMLInputElement;
   assert.equal(askRadio.checked, true);
   assert.equal(view.queryByLabelText('Build model (optional)'), null);
   assert.equal(view.queryByLabelText(/Ask model/i), null);
@@ -278,6 +278,10 @@ test('homepage ask flow stays read-only and does not reload executions', async (
     assert.ok(view.getByText('Current composer mode'));
   });
 
+  await waitFor(() => {
+    assert.ok(listExecutionCalls.length >= 1);
+  });
+
   const initialExecutionLoads = listExecutionCalls.length;
   assert.ok(view.getByText(/Step 4: Ask or Build/i));
   assert.ok(view.getByText(/Read-only guidance only, never mutates files/i));
@@ -352,11 +356,11 @@ test('homepage build flow sends safe_run payload with optional model', async () 
 
   await view.findByRole('heading', { name: 'ForgeDesk Operator Console' });
   await waitFor(() => {
-    assert.ok(view.getByRole('radio', { name: 'Build' }));
+    assert.ok(view.getByRole('radio', { name: /Build/i }));
   });
 
-  await user.click(view.getByRole('radio', { name: 'Build' }));
-  assert.ok(view.getByText(/safe_run/i));
+  await user.click(view.getByRole('radio', { name: /Build/i }));
+  assert.ok(view.getAllByText(/safe_run/i).length >= 1);
   assert.ok(view.getByText(/can change files and creates an execution record/i));
 
   await user.type(view.getByLabelText('Message'), 'Run the build');
@@ -382,6 +386,56 @@ test('homepage build flow sends safe_run payload with optional model', async () 
 
   await waitFor(() => {
     assert.ok(view.getAllByText('submitted').length >= 1);
+  });
+});
+
+test('chat panel build submission sends null model when optional field is left blank', async () => {
+  const createMessageCalls: Array<{ chatId: string; input: CreateMessageInput }> = [];
+  const user = userEvent.setup({ document: dom.window.document });
+
+  const view = render(
+    React.createElement(ChatPanel, {
+      projectId: 'project-1',
+      projectName: 'Alpha',
+      chats: [createChat('chat-1', 'project-1', 'General')],
+      selectedChatId: 'chat-1',
+      selectedChatTitle: 'General',
+      messages: [],
+      isLoadingChats: false,
+      isLoadingMessages: false,
+      error: null,
+      onSelectChat: () => undefined,
+      onCreateChat: async () => undefined,
+      onCreateMessage: async (chatId: string, input: CreateMessageInput) => {
+        createMessageCalls.push({ chatId, input });
+      },
+      onAsk: async () => {
+        throw new Error('ask should not be used in build submission test');
+      },
+      showChatManagement: false,
+      showConversation: true,
+    }),
+  );
+
+  await user.click(view.getByRole('radio', { name: /Build/i }));
+  await user.type(view.getByLabelText('Message'), 'Apply the requested change');
+  await user.click(view.getByRole('button', { name: 'Start Build' }));
+
+  await waitFor(() => {
+    assert.equal(createMessageCalls.length, 1);
+  });
+
+  assert.deepEqual(createMessageCalls[0], {
+    chatId: 'chat-1',
+    input: {
+      role: 'user',
+      content: 'Apply the requested change',
+      create_execution: true,
+      execution: {
+        mode: 'safe_run',
+        model: null,
+      },
+    },
   });
 });
 

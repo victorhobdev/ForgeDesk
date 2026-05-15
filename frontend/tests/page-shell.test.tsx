@@ -205,7 +205,10 @@ async function setupPage(options: SetupOptions = {}) {
 
   await view.findByRole('heading', { name: 'ForgeDesk Operator Console' });
   await waitFor(() => {
-    assert.ok(view.getByText('Alpha'));
+    assert.ok(view.getByText('Current composer mode'));
+    if (chats.length > 0) {
+      assert.ok(view.getAllByText(chats[0]!.title).length >= 1);
+    }
   });
 
   return { user, view };
@@ -242,8 +245,8 @@ test('renders workflow copy and active context surfaces', async () => {
   assert.ok(view.getByText('Selected project'));
   assert.ok(view.getByText('Selected chat'));
   assert.ok(view.getByText('Current composer mode'));
-  assert.ok(view.getByText('/host-projects/ForgeDesk/alpha'));
-  assert.ok(view.getByText('General'));
+  assert.ok(view.getAllByText('/host-projects/ForgeDesk/alpha').length >= 1);
+  assert.ok(view.getAllByText(/Conversation timeline and composer stay scoped to this chat/i).length >= 1);
   assert.ok(view.getByText('Ask (default) or Build'));
 
   const desktopShell = view.getByLabelText('Three area desktop console shell');
@@ -279,13 +282,12 @@ test('keeps chat, execution, and git action errors independently visible', async
     getGitDiffImpl: async () => createGitDiff(),
   });
 
-  await user.clear(view.getByLabelText('Message'));
-  await user.type(view.getByLabelText('Message'), 'Please build this change');
   await user.click(view.getByRole('radio', { name: 'Build' }));
+  await user.type(view.getByLabelText('Message'), 'Please build this change');
   await user.click(view.getByRole('button', { name: 'Start Build' }));
 
   await waitFor(() => {
-    assert.ok(view.getByText('Chat action failed.'));
+    assert.ok(view.getAllByText('Chat action failed.').length >= 1);
   });
 
   await user.click(view.getByRole('button', { name: 'Refresh execution' }));

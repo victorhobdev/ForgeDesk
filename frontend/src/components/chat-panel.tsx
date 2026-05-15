@@ -51,6 +51,7 @@ export function ChatPanel({
   showChatManagement = true,
   showConversation = true,
 }: ChatPanelProps) {
+  const panelHeading = showChatManagement ? 'Chats' : 'Conversation';
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [model, setModel] = useState('');
@@ -119,13 +120,13 @@ export function ChatPanel({
     <section style={panelStyle} aria-labelledby="chat-panel-heading">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
         <div>
-          <h2 id="chat-panel-heading" style={{ margin: 0 }}>Chats</h2>
+          <h2 id="chat-panel-heading" style={{ margin: 0 }}>{panelHeading}</h2>
           <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>
             {showChatManagement && showConversation
               ? 'Ask quick read-only questions or start a slower Build execution.'
               : showChatManagement
                 ? 'Select or create a chat for the current project before composing the next request.'
-                : 'Write a message for the selected chat, then Ask or Build the next workflow step.'}
+                : 'Review the selected chat, then Ask or Build the next workflow step.'}
           </p>
         </div>
         {isLoadingChats ? <span>Loading chats...</span> : null}
@@ -193,10 +194,10 @@ export function ChatPanel({
           <div style={{ marginBottom: '1rem', padding: '0.75rem', borderRadius: '10px', border: '1px solid #d8dee4', background: '#f6f8fa' }}>
             <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Step 3: write the next message</strong>
             <p style={{ margin: '0 0 0.35rem', color: '#57606a' }}>
-              Active project: <strong>{projectName ?? 'No project selected'}</strong>
+              Active project: {projectName ?? 'No project selected'}
             </p>
             <p style={{ margin: 0, color: '#57606a' }}>
-              Active chat: <strong>{selectedChatTitle ?? 'No chat selected'}</strong>
+              Active chat: {selectedChatTitle ?? 'No chat selected'}
             </p>
           </div>
 
@@ -224,6 +225,7 @@ export function ChatPanel({
                 <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                   <input
                     type="radio"
+                    aria-label="Ask / Read-only"
                     name="chat-run-mode"
                     value="ask"
                     checked={mode === 'ask'}
@@ -238,6 +240,7 @@ export function ChatPanel({
                 <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                   <input
                     type="radio"
+                    aria-label="Build"
                     name="chat-run-mode"
                     value="build"
                     checked={mode === 'build'}
