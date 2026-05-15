@@ -8,7 +8,9 @@ import { GitPanel } from '@/components/git-panel';
 import { ProjectPanel } from '@/components/project-panel';
 import { apiClient } from '@/lib/api';
 import type {
+  AskResponse,
   Chat,
+  CreateAskInput,
   CreateChatInput,
   CreateMessageInput,
   CreateProjectInput,
@@ -59,7 +61,9 @@ export default function HomePage() {
   const [gitStatus, setGitStatus] = useState<Loadable<GitStatusResponse | null>>(createLoadable<GitStatusResponse | null>(null));
   const [gitDiff, setGitDiff] = useState<Loadable<GitDiffResponse | null>>(createLoadable<GitDiffResponse | null>(null));
   const [gitCommandResult, setGitCommandResult] = useState<GitCommandResponse | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [chatActionError, setChatActionError] = useState<string | null>(null);
+  const [executionActionError, setExecutionActionError] = useState<string | null>(null);
+  const [gitActionError, setGitActionError] = useState<string | null>(null);
 
   useEffect(() => {
     void loadHealth();
@@ -123,13 +127,15 @@ export default function HomePage() {
   }
 
   async function handleCreateProject(input: CreateProjectInput) {
-    setActionError(null);
+    setChatActionError(null);
+    setExecutionActionError(null);
+    setGitActionError(null);
 
     try {
       const project = await apiClient.createProject(input);
       await loadProjects(project.id);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setChatActionError(getErrorMessage(error));
     }
   }
 
@@ -150,13 +156,27 @@ export default function HomePage() {
   }
 
   async function handleCreateChat(projectId: string, input: CreateChatInput) {
-    setActionError(null);
+    setChatActionError(null);
 
     try {
       const chat = await apiClient.createChat(projectId, input);
       await loadChats(projectId, chat.id);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setChatActionError(getErrorMessage(error));
+    }
+  }
+
+  async function handleAsk(chatId: string, input: CreateAskInput): Promise<AskResponse> {
+    setChatActionError(null);
+
+    try {
+      const response = await apiClient.ask(chatId, input);
+      await loadMessages(chatId);
+      return response;
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setChatActionError(message);
+      throw error;
     }
   }
 
@@ -188,7 +208,8 @@ export default function HomePage() {
   }
 
   async function handleCreateMessage(chatId: string, input: CreateMessageInput) {
-    setActionError(null);
+    setChatActionError(null);
+    setExecutionActionError(null);
 
     try {
       const response = await apiClient.createMessage(chatId, input);
@@ -198,7 +219,12 @@ export default function HomePage() {
         await loadExecutions(chatId, response.execution?.id ?? null);
       }
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      const message = getErrorMessage(error);
+      setChatActionError(message);
+
+      if (input.create_execution) {
+        setExecutionActionError(message);
+      }
     }
   }
 
@@ -207,13 +233,13 @@ export default function HomePage() {
       return;
     }
 
-    setActionError(null);
+    setExecutionActionError(null);
 
     try {
       await apiClient.refreshExecution(executionId);
       await loadExecutions(selectedChatId, executionId);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setExecutionActionError(getErrorMessage(error));
     }
   }
 
@@ -233,82 +259,160 @@ export default function HomePage() {
   }
 
   async function handleCommit(projectId: string, input: GitCommitInput) {
-    setActionError(null);
+    setGitActionError(null);
 
     try {
       const result = await apiClient.commitGit(projectId, input);
       setGitCommandResult(result);
       await loadGit(projectId);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setGitActionError(getErrorMessage(error));
     }
   }
 
   async function handlePullRebase(projectId: string, input: GitPullRebaseInput) {
-    setActionError(null);
+    setGitActionError(null);
 
     try {
       const result = await apiClient.pullRebaseGit(projectId, input);
       setGitCommandResult(result);
       await loadGit(projectId);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setGitActionError(getErrorMessage(error));
     }
   }
 
   async function handlePush(projectId: string, input: GitPushInput) {
-    setActionError(null);
+    setGitActionError(null);
 
     try {
       const result = await apiClient.pushGit(projectId, input);
       setGitCommandResult(result);
       await loadGit(projectId);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setGitActionError(getErrorMessage(error));
     }
   }
 
   async function handleCreatePullRequest(projectId: string, input: GitCreatePrInput) {
-    setActionError(null);
+    setGitActionError(null);
 
     try {
       const result = await apiClient.createPullRequest(projectId, input);
       setGitCommandResult(result);
       await loadGit(projectId);
     } catch (error) {
-      setActionError(getErrorMessage(error));
+      setGitActionError(getErrorMessage(error));
     }
   }
 
   const selectedProject = projects.data.find((project) => project.id === selectedProjectId) || null;
-  const combinedGitError = actionError || gitStatus.error || gitDiff.error;
+  const selectedChat = chats.data.find((chat) => chat.id === selectedChatId) || null;
+  const combinedChatError = chatActionError || chats.error || messages.error;
+  const combinedExecutionError = executionActionError || executions.error;
+  const combinedGitError = gitActionError || gitStatus.error || gitDiff.error;
+  const composerModeLabel = selectedChat ? 'Ask (default) or Build' : 'Ask';
+  const healthSummary = health.isLoading
+    ? 'Loading...'
+    : health.error
+      ? health.error
+      : health.data
+        ? `${health.data.status} (db: ${health.data.database.status}, swe-af: ${health.data.swe_af.status})`
+        : 'Unavailable';
 
   return (
-    <main style={{ background: '#f6f8fa', minHeight: '100vh', color: '#1f2328' }}>
-      <div style={{ maxWidth: '1400px', margin: '0 auto', padding: '2rem 1rem 3rem' }}>
-        <header style={{ marginBottom: '1.5rem' }}>
-          <h1 style={{ marginBottom: '0.5rem' }}>ForgeDesk Operator Console</h1>
-          <p style={{ margin: 0, maxWidth: '70ch', color: '#57606a' }}>
+    <main className="app-shell">
+      <div className="app-shell__inner">
+        <header className="app-shell__header">
+          <div>
+            <h1 className="app-shell__title">ForgeDesk Operator Console</h1>
+            <p className="app-shell__lead">
             Manage local projects, chats, safe-run executions, and backend-mediated Git actions from a single orchestration page.
-          </p>
-          <div style={{ marginTop: '1rem', padding: '0.75rem 1rem', background: '#ffffff', border: '1px solid #d0d7de', borderRadius: '12px' }}>
-            <strong>Health:</strong>{' '}
-            {health.isLoading ? 'Loading...' : health.error ? health.error : health.data ? `${health.data.status} (db: ${health.data.database.status}, swe-af: ${health.data.swe_af.status})` : 'Unavailable'}
+            </p>
           </div>
-          {actionError ? <p role="alert" style={{ marginTop: '0.75rem' }}>{actionError}</p> : null}
+
+          <div className="shell-card shell-card--banner">
+            <div className="shell-banner">
+              <h2 className="shell-banner__title">Desktop workflow shell</h2>
+              <p className="shell-banner__body">
+                Follow the operator flow: <strong>Projects</strong> → <strong>Chats</strong> → <strong>Write a message</strong> → <strong>Ask</strong> or <strong>Build</strong> → <strong>Observe status/result</strong> → <strong>Executions</strong> → <strong>Git</strong>.
+              </p>
+              <div className="status-pill" aria-label={`Health ${healthSummary}`}>
+                Health: {healthSummary}
+              </div>
+            </div>
+          </div>
+          {health.error ? <p role="alert" className="shell-alert">{health.error}</p> : null}
         </header>
 
-        <div style={{ display: 'grid', gap: '1rem' }}>
-          <ProjectPanel
-            projects={projects.data}
-            selectedProjectId={selectedProjectId}
-            isLoading={projects.isLoading}
-            error={projects.error}
-            onSelectProject={(projectId) => setSelectedProjectId(projectId)}
-            onCreateProject={handleCreateProject}
-          />
+        <section className="workflow-grid" aria-label="Workflow steps">
+          <div className="shell-card workflow-step">
+            <h2 className="workflow-step__title">1. Projects</h2>
+            <p className="workflow-step__copy">Select or create a project that maps to a Compose-safe repository path.</p>
+          </div>
+          <div className="shell-card workflow-step">
+            <h2 className="workflow-step__title">2. Chats</h2>
+            <p className="workflow-step__copy">Choose the active chat, then Write a message for the current workflow step.</p>
+          </div>
+          <div className="shell-card workflow-step">
+            <h2 className="workflow-step__title">3. Ask or Build</h2>
+            <p className="workflow-step__copy">Use Ask for read-only guidance or Build to start a safe-run execution and Observe status/result.</p>
+          </div>
+        </section>
 
-          <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
+        <section className="context-grid" aria-label="Active workflow context">
+          <div className="shell-card context-card">
+            <span className="context-card__label">Selected project</span>
+            <p className="context-card__value">
+              {selectedProject ? selectedProject.name : 'No project selected.'}
+              <span className="context-card__subtle">
+                {selectedProject ? selectedProject.host_path : 'Choose a project to load chats, executions, and Git data.'}
+              </span>
+            </p>
+          </div>
+          <div className="shell-card context-card">
+            <span className="context-card__label">Selected chat</span>
+            <p className="context-card__value">
+              {selectedChat ? selectedChat.title : 'No chat selected.'}
+              <span className="context-card__subtle">
+                {selectedChat ? 'Conversation timeline and composer stay scoped to this chat.' : 'Create or select a chat before sending Ask or Build requests.'}
+              </span>
+            </p>
+          </div>
+          <div className="shell-card context-card">
+            <span className="context-card__label">Current composer mode</span>
+            <p className="context-card__value">
+              {composerModeLabel}
+              <span className="context-card__subtle">Ask is the default mode. Build starts a safe_run execution.</span>
+            </p>
+          </div>
+        </section>
+
+        <section className="desktop-shell" aria-label="Three area desktop console shell">
+          <div className="desktop-shell__column desktop-shell__column--left">
+            <ProjectPanel
+              projects={projects.data}
+              selectedProjectId={selectedProjectId}
+              isLoading={projects.isLoading}
+              error={projects.error}
+              onSelectProject={(projectId) => setSelectedProjectId(projectId)}
+              onCreateProject={handleCreateProject}
+            />
+            <div className="shell-card shell-empty">
+              <h2 className="shell-empty__title">Projects and Chats context</h2>
+              <p className="shell-empty__copy">
+                Register repositories with Docker Compose paths like <strong>/host-projects/ForgeDesk</strong> and avoid direct Windows host paths when the backend is running in Compose.
+              </p>
+            </div>
+          </div>
+
+          <div className="desktop-shell__column desktop-shell__column--center">
+            <div className="shell-card shell-empty">
+              <h2 className="shell-empty__title">Write a message</h2>
+              <p className="shell-empty__copy">
+                Compose the next request in the selected chat. Use Ask for read-only guidance and Build when you need a safe-run execution.
+              </p>
+            </div>
             <ChatPanel
               projectId={selectedProjectId}
               chats={chats.data}
@@ -316,40 +420,52 @@ export default function HomePage() {
               messages={messages.data}
               isLoadingChats={chats.isLoading}
               isLoadingMessages={messages.isLoading}
-              error={chats.error || messages.error}
+              error={combinedChatError}
               onSelectChat={(chatId) => setSelectedChatId(chatId)}
               onCreateChat={handleCreateChat}
               onCreateMessage={handleCreateMessage}
             />
+            {!selectedChat ? (
+              <div className="shell-card shell-empty">
+                <h2 className="shell-empty__title">Observe status/result</h2>
+                <p className="shell-empty__copy">Select a chat to inspect the conversation timeline and review Ask or Build outcomes.</p>
+              </div>
+            ) : null}
+          </div>
 
+          <div className="desktop-shell__column desktop-shell__column--right">
+            <div className="shell-card shell-empty">
+              <h2 className="shell-empty__title">Observe status/result</h2>
+              <p className="shell-empty__copy">Track execution progress in Executions and review repository changes in Git without losing the active chat context.</p>
+            </div>
             <ExecutionPanel
               executions={executions.data}
               selectedExecutionId={selectedExecutionId}
               isLoading={executions.isLoading}
-              error={executions.error}
+              error={combinedExecutionError}
               onSelectExecution={(executionId) => setSelectedExecutionId(executionId)}
               onRefreshExecution={handleRefreshExecution}
             />
+
+            <GitPanel
+              projectId={selectedProjectId}
+              status={gitStatus.data}
+              diff={gitDiff.data}
+              commandResult={gitCommandResult}
+              isLoading={gitStatus.isLoading || gitDiff.isLoading}
+              error={combinedGitError}
+              onRefresh={loadGit}
+              onCommit={handleCommit}
+              onPullRebase={handlePullRebase}
+              onPush={handlePush}
+              onCreatePullRequest={handleCreatePullRequest}
+            />
           </div>
+        </section>
 
-          <GitPanel
-            projectId={selectedProjectId}
-            status={gitStatus.data}
-            diff={gitDiff.data}
-            commandResult={gitCommandResult}
-            isLoading={gitStatus.isLoading || gitDiff.isLoading}
-            error={combinedGitError}
-            onRefresh={loadGit}
-            onCommit={handleCommit}
-            onPullRebase={handlePullRebase}
-            onPush={handlePush}
-            onCreatePullRequest={handleCreatePullRequest}
-          />
-        </div>
-
-        <footer style={{ marginTop: '1.5rem', color: '#57606a' }}>
+        <footer className="app-shell__footer">
           <small>
-            Selected project: {selectedProject ? `${selectedProject.name} (${selectedProject.host_path})` : 'none'}
+            Selected project: {selectedProject ? `${selectedProject.name} (${selectedProject.host_path})` : 'none'} · Selected chat: {selectedChat ? selectedChat.title : 'none'}
           </small>
         </footer>
       </div>

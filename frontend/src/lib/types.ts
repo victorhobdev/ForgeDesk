@@ -8,6 +8,7 @@ export type ExecutionStatus =
   | 'queued'
   | 'running'
   | 'completed'
+  | 'succeeded'
   | 'failed'
   | 'cancelled'
   | 'unknown';
@@ -126,6 +127,13 @@ export interface CreateChatInput {
   title: string;
 }
 
+export interface CreateAskInput {
+  project_id: string;
+  prompt: string;
+  file_paths?: string[] | null;
+  model?: string | null;
+}
+
 export interface CreateExecutionInput {
   chat_id: string;
   project_id: string;
@@ -147,6 +155,13 @@ export interface CreateMessageInput {
 export interface CreateMessageResponse {
   message: Message;
   execution: Execution | null;
+}
+
+export interface AskResponse {
+  user_message: Message;
+  assistant_message: Message;
+  provider: string | null;
+  used_context_files: string[];
 }
 
 export interface GitCommitInput {

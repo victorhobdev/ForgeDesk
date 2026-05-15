@@ -14,6 +14,10 @@ for (let index = 2; index < process.argv.length; index += 1) {
     }
     continue;
   }
+  if (/^[^/\\]+\.test\.[cm]?[jt]sx?$/.test(arg)) {
+    args.push(`tests/${arg}`);
+    continue;
+  }
   args.push(arg);
 }
 
@@ -21,6 +25,7 @@ const testFiles = [
   'tests/api.test.ts',
   'tests/types.test.ts',
   'tests/page.test.tsx',
+  'tests/page-shell.test.tsx',
 ];
 
 const result = spawnSync(process.execPath, ['--import', 'tsx', '--test', ...args, ...testFiles], {
