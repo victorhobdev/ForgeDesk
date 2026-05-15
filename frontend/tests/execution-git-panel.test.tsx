@@ -3,7 +3,7 @@ import { JSDOM } from 'jsdom';
 import test, { mock } from 'node:test';
 
 import React from 'react';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import HomePage from '../src/app/page';
@@ -315,6 +315,7 @@ test('test_git_panel_empty_states_and_command_result_rendering', () => {
 test('test_git_panel_confirmation_gated_write_actions_preserve_confirm_strings', async () => {
   const calls = {
     commit: 0,
+    pull: 0,
     push: 0,
     pr: 0,
   };
@@ -332,7 +333,9 @@ test('test_git_panel_confirmation_gated_write_actions_preserve_confirm_strings',
       onCommit: async () => {
         calls.commit += 1;
       },
-      onPullRebase: async () => undefined,
+      onPullRebase: async () => {
+        calls.pull += 1;
+      },
       onPush: async () => {
         calls.push += 1;
       },
@@ -353,6 +356,9 @@ test('test_git_panel_confirmation_gated_write_actions_preserve_confirm_strings',
   await user.click(view.getAllByRole('checkbox')[2] as HTMLInputElement);
   await user.click(view.getByRole('button', { name: 'Run push' }));
 
+   await user.click(view.getAllByRole('checkbox')[1] as HTMLInputElement);
+   await user.click(view.getByRole('button', { name: 'Run pull --rebase' }));
+
   await user.type(view.getByLabelText('PR title'), 'Ship changes');
   await user.type(view.getByLabelText('PR body'), 'Please review');
   await user.click(view.getAllByRole('checkbox')[3] as HTMLInputElement);
@@ -360,6 +366,7 @@ test('test_git_panel_confirmation_gated_write_actions_preserve_confirm_strings',
 
   await waitFor(() => {
     assert.equal(calls.commit, 1);
+    assert.equal(calls.pull, 1);
     assert.equal(calls.push, 1);
     assert.equal(calls.pr, 1);
   });
@@ -376,10 +383,19 @@ test('test_page_routes_build_failures_to_execution_state_and_git_failures_to_git
     getGitDiffImpl: async () => createGitDiff(),
   });
 
-  await user.clear(view.getByLabelText('Message'));
-  await user.type(view.getByLabelText('Message'), 'Run the build');
-  await user.click(view.getByLabelText(/Create execution in `safe_run` mode/i));
-  await user.click(view.getByRole('button', { name: 'Send message' }));
+  const messageInput = view.getByLabelText('Message') as HTMLTextAreaElement;
+  fireEvent.change(messageInput, { target: { value: 'Run the build' } });
+  const buildModeRadio = view.getAllByRole('radio')[1] as HTMLInputElement;
+  fireEvent.click(buildModeRadio);
+  await waitFor(() => {
+    assert.equal(buildModeRadio.checked, true);
+  });
+  await waitFor(() => {
+    assert.ok(view.getByRole('button', { name: 'Start Build' }));
+  });
+  const composeForm = messageInput.closest('form');
+  assert.ok(composeForm);
+  fireEvent.submit(composeForm);
 
   await waitFor(() => {
     assert.ok(view.getByText('Build request failed.'));
