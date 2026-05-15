@@ -220,11 +220,13 @@ export default function HomePage() {
       }
     } catch (error) {
       const message = getErrorMessage(error);
-      setChatActionError(message);
 
       if (input.create_execution) {
         setExecutionActionError(message);
+        return;
       }
+
+      setChatActionError(message);
     }
   }
 

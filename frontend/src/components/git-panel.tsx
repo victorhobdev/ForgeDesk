@@ -38,6 +38,15 @@ const inputStyle = {
   font: 'inherit',
 };
 
+const outputStyle = {
+  whiteSpace: 'pre-wrap' as const,
+  overflowX: 'auto' as const,
+  background: '#f6f8fa',
+  padding: '0.75rem',
+  borderRadius: '8px',
+  border: '1px solid #d8dee4',
+};
+
 export function GitPanel({
   projectId,
   status,
@@ -60,6 +69,8 @@ export function GitPanel({
   const [pushConfirm, setPushConfirm] = useState(false);
   const [prConfirm, setPrConfirm] = useState(false);
   const isDisabled = !projectId || isLoading;
+  const hasDiff = Boolean(diff?.diff.trim());
+  const commandOutput = [commandResult?.stdout, commandResult?.stderr].filter(Boolean).join('\n\n').trim();
 
   return (
     <section style={panelStyle} aria-labelledby="git-panel-heading">
@@ -74,6 +85,7 @@ export function GitPanel({
       </div>
 
       {error ? <p role="alert">{error}</p> : null}
+      {!projectId ? <p>Select a project to inspect Git state.</p> : null}
 
       <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', marginTop: '1rem' }}>
         <div>
@@ -83,22 +95,26 @@ export function GitPanel({
               <p><strong>Branch:</strong> {status.branch || 'unknown'}</p>
               <p><strong>Upstream:</strong> {status.upstream || 'none'}</p>
               <p><strong>Summary:</strong> {status.short_text || 'clean'}</p>
-              <ul style={{ paddingLeft: '1.25rem' }}>
-                {status.files.map((file) => (
-                  <li key={file.path}>{file.index_status}{file.worktree_status} {file.path}</li>
-                ))}
-              </ul>
+              {status.files.length ? (
+                <ul style={{ paddingLeft: '1.25rem' }}>
+                  {status.files.map((file) => (
+                    <li key={file.path}>{file.index_status}{file.worktree_status} {file.path}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Working tree is clean.</p>
+              )}
             </>
           ) : (
-            <p>No Git data loaded.</p>
+            <p>No Git status loaded yet.</p>
           )}
         </div>
 
         <div>
           <h3 style={{ marginTop: 0 }}>Diff</h3>
-          <p>{diff?.stat || 'No diff loaded.'}</p>
-          <pre style={{ whiteSpace: 'pre-wrap', overflowX: 'auto', background: '#f6f8fa', padding: '0.75rem', borderRadius: '8px' }}>
-            {diff?.diff || 'Load a project to inspect the patch.'}
+          <p>{hasDiff ? (diff?.stat || 'Diff available.') : 'No diff is available for the selected project.'}</p>
+          <pre style={outputStyle}>
+            {hasDiff ? diff?.diff : 'No diff is available for the selected project.'}
           </pre>
         </div>
       </div>
@@ -226,12 +242,19 @@ export function GitPanel({
         <div style={{ marginTop: '1rem', border: '1px solid #d0d7de', borderRadius: '10px', padding: '0.75rem' }}>
           <h3 style={{ marginTop: 0 }}>Last command result</h3>
           <p><strong>Operation:</strong> {commandResult.operation}</p>
+          <p><strong>Command:</strong> {commandResult.command.join(' ')}</p>
           <p><strong>Return code:</strong> {commandResult.returncode}</p>
           <p><strong>Commit:</strong> {commandResult.commit_hash || 'n/a'}</p>
           <p><strong>PR URL:</strong> {commandResult.pr_url || 'n/a'}</p>
-          <pre style={{ whiteSpace: 'pre-wrap', overflowX: 'auto', background: '#f6f8fa', padding: '0.75rem', borderRadius: '8px' }}>{commandResult.stdout || commandResult.stderr || 'No command output.'}</pre>
+          <h4 style={{ marginBottom: '0.5rem' }}>Command output</h4>
+          <pre style={outputStyle}>{commandOutput || 'No command output.'}</pre>
         </div>
-      ) : null}
+      ) : (
+        <div style={{ marginTop: '1rem', border: '1px solid #d0d7de', borderRadius: '10px', padding: '0.75rem' }}>
+          <h3 style={{ marginTop: 0 }}>Last command result</h3>
+          <p>No Git command has been run in this session.</p>
+        </div>
+      )}
     </section>
   );
 }
