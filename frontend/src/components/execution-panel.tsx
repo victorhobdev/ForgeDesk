@@ -18,6 +18,41 @@ const panelStyle = {
   backgroundColor: '#ffffff',
 };
 
+const detailCardStyle = {
+  border: '1px solid #d0d7de',
+  borderRadius: '10px',
+  padding: '0.75rem',
+};
+
+const stateCopy: Record<'empty' | 'active' | 'success' | 'failure', string> = {
+  empty: 'No Build execution selected. Ask replies appear in the conversation, not here.',
+  active: 'Build in progress.',
+  success: 'Build completed successfully.',
+  failure: 'Build finished with a failure state.',
+};
+
+export function getExecutionDisplayState(status: string | null): 'empty' | 'active' | 'success' | 'failure' {
+  if (!status) {
+    return 'empty';
+  }
+
+  switch (status) {
+    case 'created':
+    case 'submitted':
+    case 'queued':
+    case 'running':
+      return 'active';
+    case 'completed':
+    case 'succeeded':
+      return 'success';
+    case 'failed':
+    case 'cancelled':
+    case 'unknown':
+    default:
+      return 'failure';
+  }
+}
+
 export function ExecutionPanel({
   executions,
   selectedExecutionId,
@@ -27,18 +62,23 @@ export function ExecutionPanel({
   onRefreshExecution,
 }: ExecutionPanelProps) {
   const selectedExecution = executions.find((execution) => execution.id === selectedExecutionId) || executions[0] || null;
+  const displayState = getExecutionDisplayState(selectedExecution?.status ?? null);
 
   return (
     <section style={panelStyle} aria-labelledby="execution-panel-heading">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
         <div>
           <h2 id="execution-panel-heading" style={{ margin: 0 }}>Executions</h2>
-          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Track the latest safe-run execution and manually refresh backend status.</p>
+          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Track Build executions only. Ask replies appear in the conversation timeline instead of this panel.</p>
         </div>
         {isLoading ? <span>Loading executions...</span> : null}
       </div>
 
       {error ? <p role="alert">{error}</p> : null}
+
+      <div style={{ ...detailCardStyle, marginTop: '1rem', backgroundColor: '#f6f8fa' }}>
+        <p style={{ margin: 0 }}><strong>Build state:</strong> {stateCopy[displayState]}</p>
+      </div>
 
       <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'minmax(0, 0.9fr) minmax(0, 1.1fr)', marginTop: '1rem' }}>
         <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
@@ -65,11 +105,12 @@ export function ExecutionPanel({
           ))}
         </ul>
 
-        <div style={{ border: '1px solid #d0d7de', borderRadius: '10px', padding: '0.75rem' }}>
+        <div style={detailCardStyle}>
           {selectedExecution ? (
             <>
               <h3 style={{ marginTop: 0 }}>Selected execution</h3>
               <p><strong>Status:</strong> {selectedExecution.status}</p>
+              <p><strong>Build state:</strong> {stateCopy[displayState]}</p>
               <p><strong>Model:</strong> {selectedExecution.model}</p>
               <p><strong>Goal:</strong> {selectedExecution.goal}</p>
               <p><strong>Started:</strong> {selectedExecution.started_at || 'Not started'}</p>
@@ -81,7 +122,7 @@ export function ExecutionPanel({
               </button>
             </>
           ) : (
-            <p>No executions yet.</p>
+            <p>{stateCopy.empty}</p>
           )}
         </div>
       </div>
