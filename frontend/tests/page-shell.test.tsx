@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import test, { mock } from 'node:test';
 
 import React from 'react';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import HomePage from '../src/app/page';
@@ -242,6 +242,15 @@ test('renders workflow copy and active context surfaces', async () => {
   assert.ok(view.getByText('/host-projects/ForgeDesk/alpha'));
   assert.ok(view.getByText('General'));
   assert.ok(view.getByText('Ask (default) or Build'));
+
+  const desktopShell = view.getByLabelText('Three area desktop console shell');
+  const [leftColumn, centerColumn, rightColumn] = Array.from(desktopShell.children);
+
+  assert.ok(within(leftColumn as HTMLElement).getByRole('heading', { name: 'Projects' }));
+  assert.ok(within(leftColumn as HTMLElement).getByRole('heading', { name: 'Chats' }));
+  assert.ok(within(centerColumn as HTMLElement).getByRole('heading', { name: 'Write a message' }));
+  assert.ok(within(rightColumn as HTMLElement).getByRole('heading', { name: 'Executions' }));
+  assert.ok(within(rightColumn as HTMLElement).getByRole('heading', { name: 'Git' }));
 });
 
 test('renders shell-level empty context surfaces when no project or chat is selected', async () => {

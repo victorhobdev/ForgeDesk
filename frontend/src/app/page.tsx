@@ -308,7 +308,6 @@ export default function HomePage() {
 
   const selectedProject = projects.data.find((project) => project.id === selectedProjectId) || null;
   const selectedChat = chats.data.find((chat) => chat.id === selectedChatId) || null;
-  const combinedChatError = chatActionError || chats.error || messages.error;
   const combinedExecutionError = executionActionError || executions.error;
   const combinedGitError = gitActionError || gitStatus.error || gitDiff.error;
   const composerModeLabel = selectedChat ? 'Ask (default) or Build' : 'Ask';
@@ -398,12 +397,21 @@ export default function HomePage() {
               onSelectProject={(projectId) => setSelectedProjectId(projectId)}
               onCreateProject={handleCreateProject}
             />
-            <div className="shell-card shell-empty">
-              <h2 className="shell-empty__title">Projects and Chats context</h2>
-              <p className="shell-empty__copy">
-                Register repositories with Docker Compose paths like <strong>/host-projects/ForgeDesk</strong> and avoid direct Windows host paths when the backend is running in Compose.
-              </p>
-            </div>
+
+            <ChatPanel
+              projectId={selectedProjectId}
+              chats={chats.data}
+              selectedChatId={selectedChatId}
+              messages={[]}
+              isLoadingChats={chats.isLoading}
+              isLoadingMessages={false}
+              error={chatActionError || chats.error}
+              onSelectChat={(chatId) => setSelectedChatId(chatId)}
+              onCreateChat={handleCreateChat}
+              onCreateMessage={handleCreateMessage}
+              showChatManagement
+              showConversation={false}
+            />
           </div>
 
           <div className="desktop-shell__column desktop-shell__column--center">
@@ -418,12 +426,14 @@ export default function HomePage() {
               chats={chats.data}
               selectedChatId={selectedChatId}
               messages={messages.data}
-              isLoadingChats={chats.isLoading}
+              isLoadingChats={false}
               isLoadingMessages={messages.isLoading}
-              error={combinedChatError}
+              error={chatActionError || messages.error}
               onSelectChat={(chatId) => setSelectedChatId(chatId)}
               onCreateChat={handleCreateChat}
               onCreateMessage={handleCreateMessage}
+              showChatManagement={false}
+              showConversation
             />
             {!selectedChat ? (
               <div className="shell-card shell-empty">
