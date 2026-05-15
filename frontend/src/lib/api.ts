@@ -1,6 +1,8 @@
 import type {
   ApiErrorResponse,
+  AskResponse,
   Chat,
+  CreateAskInput,
   CreateChatInput,
   CreateExecutionInput,
   CreateMessageInput,
@@ -139,6 +141,13 @@ export async function createMessage(chatId: string, input: CreateMessageInput): 
   });
 }
 
+export async function createAsk(chatId: string, input: CreateAskInput): Promise<AskResponse> {
+  return requestJson<AskResponse>(`/chats/${chatId}/ask`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export async function listChatExecutions(chatId: string): Promise<Execution[]> {
   return requestJson<Execution[]>(`/chats/${chatId}/executions`);
 }
@@ -205,6 +214,7 @@ export const apiClient = {
   createChat,
   getChat,
   listMessages,
+  createAsk,
   createMessage,
   listChatExecutions,
   createExecution,

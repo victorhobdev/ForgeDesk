@@ -19,6 +19,7 @@ for (let index = 2; index < process.argv.length; index += 1) {
 
 const testFiles = [
   'tests/api.test.ts',
+  'tests/api-contracts.test.ts',
   'tests/types.test.ts',
   'tests/page.test.tsx',
 ];
