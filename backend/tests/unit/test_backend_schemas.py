@@ -121,7 +121,11 @@ def test_error_response_and_typed_errors_follow_contract() -> None:
 
 
 def test_settings_defaults_match_architecture_contract() -> None:
-    settings = Settings(database_url="postgresql+asyncpg://user:pass@localhost/db")
+    settings = Settings(
+        database_url="postgresql+asyncpg://user:pass@localhost/db",
+        omniroute_base_url=None,
+        omniroute_api_key=None,
+    )
 
     assert settings.app_env == "local"
     assert settings.app_host == "127.0.0.1"

@@ -179,6 +179,9 @@ test('homepage shell renders with aligned ask contract and no ask execution assu
   assert.ok(view.getByRole('heading', { name: '1. Projects' }));
   assert.ok(view.getByRole('heading', { name: '2. Chats' }));
   assert.ok(view.getByRole('heading', { name: '3. Ask or Build' }));
+  assert.ok(view.getByText('Step 2: choose the active chat'));
+  assert.ok(view.getByText('Step 3: write the next message'));
+  assert.ok(view.getByText('Step 4: Ask or Build'));
   assert.ok(view.getByText('Current composer mode'));
   assert.ok(view.getByText('No executions yet.'));
 

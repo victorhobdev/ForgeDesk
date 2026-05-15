@@ -310,7 +310,7 @@ export default function HomePage() {
   const selectedChat = chats.data.find((chat) => chat.id === selectedChatId) || null;
   const combinedExecutionError = executionActionError || executions.error;
   const combinedGitError = gitActionError || gitStatus.error || gitDiff.error;
-  const composerModeLabel = selectedChat ? 'Ask (default) or Build' : 'Ask';
+  const composerModeLabel = selectedChat ? 'Ask (default) or Build' : 'Ask (default)';
   const healthSummary = health.isLoading
     ? 'Loading...'
     : health.error
@@ -400,8 +400,10 @@ export default function HomePage() {
 
             <ChatPanel
               projectId={selectedProjectId}
+              projectName={selectedProject?.name ?? null}
               chats={chats.data}
               selectedChatId={selectedChatId}
+              selectedChatTitle={selectedChat?.title ?? null}
               messages={[]}
               isLoadingChats={chats.isLoading}
               isLoadingMessages={false}
@@ -418,13 +420,15 @@ export default function HomePage() {
             <div className="shell-card shell-empty">
               <h2 className="shell-empty__title">Write a message</h2>
               <p className="shell-empty__copy">
-                Compose the next request in the selected chat. Use Ask for read-only guidance and Build when you need a safe-run execution.
+                Step 3: compose the next request in the selected chat. Ask stays read-only and Build explicitly hands work to a safe-run execution.
               </p>
             </div>
             <ChatPanel
               projectId={selectedProjectId}
+              projectName={selectedProject?.name ?? null}
               chats={chats.data}
               selectedChatId={selectedChatId}
+              selectedChatTitle={selectedChat?.title ?? null}
               messages={messages.data}
               isLoadingChats={false}
               isLoadingMessages={messages.isLoading}
