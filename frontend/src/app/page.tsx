@@ -9,6 +9,7 @@ import { ProjectPanel } from '@/components/project-panel';
 import { apiClient } from '@/lib/api';
 import type {
   Chat,
+  CreateAskInput,
   CreateChatInput,
   CreateMessageInput,
   CreateProjectInput,
@@ -202,6 +203,17 @@ export default function HomePage() {
     }
   }
 
+  async function handleAsk(chatId: string, input: CreateAskInput) {
+    setActionError(null);
+
+    try {
+      await apiClient.ask(chatId, input);
+      await loadMessages(chatId);
+    } catch (error) {
+      setActionError(getErrorMessage(error));
+    }
+  }
+
   async function handleRefreshExecution(executionId: string) {
     if (!selectedChatId) {
       return;
@@ -320,6 +332,7 @@ export default function HomePage() {
               onSelectChat={(chatId) => setSelectedChatId(chatId)}
               onCreateChat={handleCreateChat}
               onCreateMessage={handleCreateMessage}
+              onAsk={handleAsk}
             />
 
             <ExecutionPanel

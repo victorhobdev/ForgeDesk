@@ -2,6 +2,8 @@ export type MessageRole = 'user' | 'assistant' | 'system' | 'execution_event' | 
 
 export type ExecutionMode = 'safe_run';
 
+export type ChatRunMode = 'ask' | 'build';
+
 export type ExecutionStatus =
   | 'created'
   | 'submitted'
@@ -147,6 +149,20 @@ export interface CreateMessageInput {
 export interface CreateMessageResponse {
   message: Message;
   execution: Execution | null;
+}
+
+export interface CreateAskInput {
+  project_id: string;
+  prompt: string;
+  file_paths?: string[] | null;
+  model?: string | null;
+}
+
+export interface AskResponse {
+  user_message: Message;
+  assistant_message: Message;
+  model: string;
+  file_paths: string[];
 }
 
 export interface GitCommitInput {

@@ -1,5 +1,6 @@
 from app.core.config import Settings
 from app.core.errors import ConflictError, ExternalServiceError, NotFoundError, ValidationError
+from app.schemas.ask import AskRequest
 from app.schemas.common import ErrorCode, ErrorResponse, ExecutionMode
 from app.schemas.health import HealthResponse
 from app.schemas.message import CreateMessageRequest
@@ -96,6 +97,19 @@ def test_create_message_request_allows_safe_run_pairing() -> None:
     assert payload.execution.mode is ExecutionMode.SAFE_RUN
 
 
+def test_ask_request_accepts_optional_files_and_model() -> None:
+    payload = AskRequest(
+        project_id="00000000-0000-0000-0000-000000000001",
+        prompt="Read README.md",
+        file_paths=["README.md"],
+        model="cx/gpt-5.4",
+    )
+
+    assert payload.prompt == "Read README.md"
+    assert payload.file_paths == ["README.md"]
+    assert payload.model == "cx/gpt-5.4"
+
+
 def test_error_response_and_typed_errors_follow_contract() -> None:
     response = ErrorResponse(code=ErrorCode.CONFLICT, detail="conflict")
 
@@ -118,5 +132,9 @@ def test_settings_defaults_match_architecture_contract() -> None:
     assert settings.swe_health_enabled is True
     assert settings.default_runtime == "open_code"
     assert settings.default_model == "omniroute/cx/gpt-5.4"
+    assert settings.omniroute_base_url is None
+    assert settings.omniroute_api_key is None
+    assert settings.default_ask_model == "cx/gpt-5.4"
+    assert settings.ask_context_max_bytes == 24000
     assert settings.allowed_projects_root is None
     assert settings.backend_cors_origin == "http://localhost:3000"

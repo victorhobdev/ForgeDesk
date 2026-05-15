@@ -4,9 +4,11 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
+from app.schemas.ask import AskRequest, AskResponse
 from app.schemas.common import ErrorResponse
 from app.schemas.execution import ExecutionResponse
 from app.schemas.message import CreateMessageRequest, CreateMessageResponse, MessageResponse
+from app.services.ask_service import AskService
 from app.services.execution_service import ExecutionService
 from app.services.message_service import MessageService
 
@@ -18,6 +20,10 @@ message_service = MessageService()
 
 def get_execution_service() -> ExecutionService:
     return ExecutionService()
+
+
+def get_ask_service() -> AskService:
+    return AskService()
 
 
 @router.get(
@@ -56,4 +62,25 @@ async def create_message(
     return CreateMessageResponse(
         message=MessageResponse.model_validate(message, from_attributes=True),
         execution=ExecutionResponse.model_validate(execution, from_attributes=True) if execution is not None else None,
+    )
+
+
+@router.post(
+    "/chats/{chat_id}/ask",
+    response_model=AskResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}, 502: {"model": ErrorResponse}},
+)
+async def ask_chat(
+    chat_id: UUID,
+    payload: AskRequest,
+    session: AsyncSession = Depends(get_session),
+    ask_service: AskService = Depends(get_ask_service),
+) -> AskResponse:
+    result = await ask_service.ask(session, chat_id, payload)
+    return AskResponse(
+        user_message=MessageResponse.model_validate(result.user_message, from_attributes=True),
+        assistant_message=MessageResponse.model_validate(result.assistant_message, from_attributes=True),
+        model=result.model,
+        file_paths=result.file_paths,
     )

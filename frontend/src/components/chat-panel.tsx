@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-import type { Chat, CreateChatInput, CreateMessageInput, Message } from '@/lib/types';
+import type { Chat, ChatRunMode, CreateAskInput, CreateChatInput, CreateMessageInput, Message } from '@/lib/types';
 
 export interface ChatPanelProps {
   projectId: string | null;
@@ -13,6 +13,7 @@ export interface ChatPanelProps {
   onSelectChat: (chatId: string) => void;
   onCreateChat: (projectId: string, input: CreateChatInput) => Promise<void>;
   onCreateMessage: (chatId: string, input: CreateMessageInput) => Promise<void>;
+  onAsk: (chatId: string, input: CreateAskInput) => Promise<void>;
 }
 
 const panelStyle = {
@@ -40,11 +41,13 @@ export function ChatPanel({
   onSelectChat,
   onCreateChat,
   onCreateMessage,
+  onAsk,
 }: ChatPanelProps) {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [model, setModel] = useState('');
-  const [createExecution, setCreateExecution] = useState(false);
+  const [mode, setMode] = useState<ChatRunMode>('ask');
+  const [filePaths, setFilePaths] = useState('README.md');
   const [isCreatingChat, setIsCreatingChat] = useState(false);
   const [isCreatingMessage, setIsCreatingMessage] = useState(false);
 
@@ -71,20 +74,36 @@ export function ChatPanel({
 
     setIsCreatingMessage(true);
     try {
-      await onCreateMessage(selectedChatId, {
-        role: 'user',
-        content,
-        create_execution: createExecution,
-        execution: createExecution
-          ? {
-              mode: 'safe_run',
-              model: model || null,
-            }
-          : null,
-      });
+      if (mode === 'ask') {
+        if (!projectId) {
+          return;
+        }
+
+        const requestedFiles = filePaths
+          .split(',')
+          .map((path) => path.trim())
+          .filter(Boolean);
+
+        await onAsk(selectedChatId, {
+          project_id: projectId,
+          prompt: content,
+          file_paths: requestedFiles.length > 0 ? requestedFiles : null,
+          model: model || null,
+        });
+      } else {
+        await onCreateMessage(selectedChatId, {
+          role: 'user',
+          content,
+          create_execution: true,
+          execution: {
+            mode: 'safe_run',
+            model: model || null,
+          },
+        });
+      }
+
       setContent('');
       setModel('');
-      setCreateExecution(false);
     } finally {
       setIsCreatingMessage(false);
     }
@@ -95,7 +114,7 @@ export function ChatPanel({
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
         <div>
           <h2 id="chat-panel-heading" style={{ margin: 0 }}>Chats</h2>
-          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Create a chat, then post a user message and optionally launch a safe run.</p>
+          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Ask quick read-only questions or start a slower Build execution.</p>
         </div>
         {isLoadingChats ? <span>Loading chats...</span> : null}
       </div>
@@ -158,6 +177,38 @@ export function ChatPanel({
           </ul>
 
           <form onSubmit={handleCreateMessage}>
+            <fieldset style={{ border: '1px solid #d0d7de', borderRadius: '8px', padding: '0.75rem', margin: '0 0 0.75rem' }}>
+              <legend>Mode</legend>
+              <label style={{ display: 'grid', gap: '0.15rem', marginBottom: '0.5rem' }}>
+                <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <input
+                    type="radio"
+                    name="chat-run-mode"
+                    value="ask"
+                    checked={mode === 'ask'}
+                    onChange={() => setMode('ask')}
+                    disabled={!selectedChatId || isCreatingMessage}
+                  />
+                  <strong>Ask / Read-only</strong>
+                </span>
+                <span style={{ color: '#57606a' }}>Fast, reads selected files only, never starts a SWE-AF execution.</span>
+              </label>
+              <label style={{ display: 'grid', gap: '0.15rem' }}>
+                <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <input
+                    type="radio"
+                    name="chat-run-mode"
+                    value="build"
+                    checked={mode === 'build'}
+                    onChange={() => setMode('build')}
+                    disabled={!selectedChatId || isCreatingMessage}
+                  />
+                  <strong>Build</strong>
+                </span>
+                <span style={{ color: '#57606a' }}>Slow SWE-AF workflow that can modify files and create execution records.</span>
+              </label>
+            </fieldset>
+
             <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
               <span>Message</span>
               <textarea
@@ -169,28 +220,30 @@ export function ChatPanel({
               />
             </label>
 
-            <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.75rem' }}>
-              <input
-                type="checkbox"
-                checked={createExecution}
-                onChange={(event) => setCreateExecution(event.target.checked)}
-                disabled={!selectedChatId || isCreatingMessage}
-              />
-              <span>Create execution in `safe_run` mode</span>
-            </label>
+            {mode === 'ask' ? (
+              <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
+                <span>Files to read</span>
+                <input
+                  style={inputStyle}
+                  value={filePaths}
+                  onChange={(event) => setFilePaths(event.target.value)}
+                  disabled={!selectedChatId || isCreatingMessage}
+                />
+              </label>
+            ) : null}
 
             <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
-              <span>Execution model (optional)</span>
+              <span>{mode === 'ask' ? 'Ask model (optional)' : 'Build model (optional)'}</span>
               <input
                 style={inputStyle}
                 value={model}
                 onChange={(event) => setModel(event.target.value)}
-                disabled={!selectedChatId || !createExecution || isCreatingMessage}
+                disabled={!selectedChatId || isCreatingMessage}
               />
             </label>
 
-            <button type="submit" disabled={!selectedChatId || isCreatingMessage}>
-              {isCreatingMessage ? 'Sending...' : 'Send message'}
+            <button type="submit" disabled={!selectedChatId || isCreatingMessage || (mode === 'ask' && !projectId)}>
+              {isCreatingMessage ? 'Sending...' : mode === 'ask' ? 'Ask' : 'Start Build'}
             </button>
           </form>
         </div>

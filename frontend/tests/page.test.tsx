@@ -8,7 +8,9 @@ import userEvent from '@testing-library/user-event';
 
 import { apiClient } from '../src/lib/api';
 import type {
+  AskResponse,
   Chat,
+  CreateAskInput,
   CreateChatInput,
   CreateMessageInput,
   CreateProjectInput,
@@ -108,11 +110,11 @@ function createChatFixture(id: string, projectId: string, title: string): Chat {
   };
 }
 
-function createMessageFixture(id: string, chatId: string, content: string): Message {
+function createMessageFixture(id: string, chatId: string, content: string, role: Message['role'] = 'user'): Message {
   return {
     id,
     chat_id: chatId,
-    role: 'user',
+    role,
     content,
     metadata_json: null,
     created_at: '2026-05-14T00:00:00Z',
@@ -187,6 +189,7 @@ async function setupPage(fixtures: Fixtures = {}) {
     listChats: [] as string[],
     createChat: [] as Array<{ projectId: string; input: CreateChatInput }>,
     listMessages: [] as string[],
+    ask: [] as Array<{ chatId: string; input: CreateAskInput }>,
     createMessage: [] as Array<{ chatId: string; input: CreateMessageInput }>,
     listChatExecutions: [] as string[],
     refreshExecution: [] as string[],
@@ -231,6 +234,15 @@ async function setupPage(fixtures: Fixtures = {}) {
     return {
       message: createMessageFixture('message-2', chatId, input.content),
       execution: input.create_execution ? createExecutionFixture('execution-2', chatId, 'project-1', 'submitted') : null,
+    };
+  });
+  mock.method(apiClient, 'ask', async (chatId: string, input: CreateAskInput): Promise<AskResponse> => {
+    calls.ask.push({ chatId, input });
+    return {
+      user_message: createMessageFixture('message-2', chatId, input.prompt),
+      assistant_message: createMessageFixture('message-3', chatId, 'Suggestion', 'assistant'),
+      model: input.model ?? 'cx/gpt-5.4',
+      file_paths: input.file_paths ?? ['README.md'],
     };
   });
   mock.method(apiClient, 'listChatExecutions', async (chatId: string) => {
@@ -335,7 +347,51 @@ test('creates chat', async () => {
   assert.ok(view.getByRole('button', { name: /Planning/ }));
 });
 
-test('creates execution from chat message', async () => {
+test('asks by default without creating a SWE-AF execution', async () => {
+  const { user, calls, view } = await setupPage({
+    messages: [
+      [createMessageFixture('message-1', 'chat-1', 'Hello')],
+      [
+        createMessageFixture('message-1', 'chat-1', 'Hello'),
+        createMessageFixture('message-2', 'chat-1', 'Read README.md'),
+        createMessageFixture('message-3', 'chat-1', 'Suggestion', 'assistant'),
+      ],
+    ],
+  });
+
+  await waitFor(() => {
+    assert.equal(view.getByLabelText('Message').hasAttribute('disabled'), false);
+  });
+
+  const initialExecutionLoads = calls.listChatExecutions.length;
+  assert.equal((view.getByRole('radio', { name: /Ask \/ Read-only/i }) as HTMLInputElement).checked, true);
+
+  await user.type(view.getByLabelText('Message'), 'Read README.md');
+  await user.click(view.getByRole('button', { name: 'Ask' }));
+
+  await waitFor(() => {
+    assert.equal(calls.ask.length, 1);
+  });
+
+  await waitFor(() => {
+    assert.equal(calls.listMessages.length >= 2, true);
+  });
+
+  assert.equal(calls.createMessage.length, 0);
+  assert.equal(calls.listChatExecutions.length, initialExecutionLoads);
+  assert.deepEqual(calls.ask[0], {
+    chatId: 'chat-1',
+    input: {
+      project_id: 'project-1',
+      prompt: 'Read README.md',
+      file_paths: ['README.md'],
+      model: null,
+    },
+  });
+  assert.ok(view.getByText('Suggestion'));
+});
+
+test('creates execution from chat message in Build mode', async () => {
   const { user, calls, view } = await setupPage({
     executions: [[createExecutionFixture('execution-1', 'chat-1', 'project-1', 'created')], [createExecutionFixture('execution-2', 'chat-1', 'project-1', 'submitted')]],
     messages: [[createMessageFixture('message-1', 'chat-1', 'Hello')], [createMessageFixture('message-1', 'chat-1', 'Hello'), createMessageFixture('message-2', 'chat-1', 'Run deployment')]],
@@ -345,10 +401,10 @@ test('creates execution from chat message', async () => {
     assert.equal(view.getByLabelText('Message').hasAttribute('disabled'), false);
   });
 
+  await user.click(view.getByRole('radio', { name: /Build/i }));
   await user.type(view.getByLabelText('Message'), 'Run deployment');
-  await user.click(view.getByLabelText('Create execution in `safe_run` mode'));
-  await user.type(view.getByLabelText('Execution model (optional)'), 'gpt-5.4');
-  await user.click(view.getByRole('button', { name: 'Send message' }));
+  await user.type(view.getByLabelText('Build model (optional)'), 'gpt-5.4');
+  await user.click(view.getByRole('button', { name: 'Start Build' }));
 
   await waitFor(() => {
     assert.equal(calls.createMessage.length, 1);
@@ -359,6 +415,7 @@ test('creates execution from chat message', async () => {
     assert.equal(calls.listChatExecutions.length >= 2, true);
   });
 
+  assert.equal(calls.ask.length, 0);
   assert.deepEqual(calls.createMessage[0], {
     chatId: 'chat-1',
     input: {

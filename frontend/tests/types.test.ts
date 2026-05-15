@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import type {
+  ChatRunMode,
+  CreateAskInput,
   CreateExecutionInput,
   CreateMessageInput,
   ExecutionMode,
@@ -43,6 +45,21 @@ test('health response contract expects nested swe_af dependency fields', () => {
   assert.deepEqual(Object.keys(health.swe_af.control_plane).sort(), ['detail', 'status']);
   assert.deepEqual(Object.keys(health.swe_af.planner).sort(), ['detail', 'status']);
   assert.deepEqual(Object.keys(health.swe_af.fast).sort(), ['detail', 'status']);
+});
+
+test('chat run mode defaults can model ask and build separately', () => {
+  const askMode: ChatRunMode = 'ask';
+  const buildMode: ChatRunMode = 'build';
+  const askInput: CreateAskInput = {
+    project_id: 'project-1',
+    prompt: 'Read README.md',
+    file_paths: ['README.md'],
+    model: null,
+  };
+
+  assert.equal(askMode, 'ask');
+  assert.equal(buildMode, 'build');
+  assert.deepEqual(askInput.file_paths, ['README.md']);
 });
 
 test('public execution mode contract is safe_run only', () => {

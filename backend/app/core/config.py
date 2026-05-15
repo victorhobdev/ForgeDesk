@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     swe_health_enabled: bool = True
     default_runtime: str = "open_code"
     default_model: str = "omniroute/cx/gpt-5.4"
+    omniroute_base_url: str | None = None
+    omniroute_api_key: str | None = None
+    default_ask_model: str = "cx/gpt-5.4"
+    ask_context_max_bytes: int = 24000
     allowed_projects_root: str | None = None
     backend_cors_origin: str = "http://localhost:3000"
 

@@ -22,12 +22,17 @@ Important backend variables:
 - `SWE_AF_BASE_URL=http://localhost:8080`
 - `SWE_PLANNER_HEALTH_URL=http://localhost:8003/health`
 - `SWE_FAST_HEALTH_URL=http://localhost:8004/health`
+- `OMNIROUTE_BASE_URL=http://localhost:20128/v1`
+- `OMNIROUTE_API_KEY=...`
+- `DEFAULT_ASK_MODEL=cx/gpt-5.4`
 
 Frontend settings live in `frontend/.env.local`. Start from `frontend/.env.local.example`.
 
 - `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`
 
 The frontend only talks to the backend base URL. It does not call SWE-AF endpoints directly.
+
+Ask / Read-only uses OmniRoute from the backend through an OpenAI-compatible `/chat/completions` endpoint. Build mode uses the existing SWE-AF execution path.
 
 ## Local Database
 
@@ -97,6 +102,12 @@ When running in Docker Compose, the backend reaches host SWE-AF services through
 - `SWE_AF_BASE_URL=http://host.docker.internal:8080`
 - `SWE_PLANNER_HEALTH_URL=http://host.docker.internal:8003/health`
 - `SWE_FAST_HEALTH_URL=http://host.docker.internal:8004/health`
+
+In Docker Compose, Ask reaches host OmniRoute through:
+
+- `OMNIROUTE_BASE_URL=http://host.docker.internal:20128/v1`
+- `OMNIROUTE_API_KEY` supplied from your shell or `.env`
+- `DEFAULT_ASK_MODEL=cx/gpt-5.4`
 
 ## Frontend Runtime
 

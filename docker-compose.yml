@@ -26,6 +26,9 @@ services:
       SWE_AF_BASE_URL: http://host.docker.internal:8080
       SWE_PLANNER_HEALTH_URL: http://host.docker.internal:8003/health
       SWE_FAST_HEALTH_URL: http://host.docker.internal:8004/health
+      OMNIROUTE_BASE_URL: ${OMNIROUTE_BASE_URL:-http://host.docker.internal:20128/v1}
+      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+      DEFAULT_ASK_MODEL: ${DEFAULT_ASK_MODEL:-cx/gpt-5.4}
     ports:
       - "${BACKEND_PORT:-8000}:${BACKEND_PORT:-8000}"
     volumes:

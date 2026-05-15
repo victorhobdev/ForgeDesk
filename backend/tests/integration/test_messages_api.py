@@ -46,6 +46,22 @@ async def _create_chat(api_client: AsyncClient, repo_root: Path) -> dict[str, st
     return chat_response.json()
 
 
+async def _create_project_and_chat(api_client: AsyncClient, repo_root: Path) -> tuple[dict[str, str], dict[str, str]]:
+    repo_path = repo_root / "project-repo"
+    (repo_path / ".git").mkdir(parents=True)
+    (repo_path / "README.md").write_text("# ForgeDesk\n", encoding="utf-8")
+    project_response = await api_client.post(
+        "/projects",
+        json={"name": "ForgeDesk", "host_path": str(repo_path), "container_path": "/workspace/forgedesk"},
+    )
+    assert project_response.status_code == 201
+    project = project_response.json()
+
+    chat_response = await api_client.post(f"/projects/{project['id']}/chats", json={"title": "Main Chat"})
+    assert chat_response.status_code == 201
+    return project, chat_response.json()
+
+
 @pytest.mark.asyncio
 async def test_messages_missing_chat_returns_canonical_404(api_client: AsyncClient) -> None:
     missing_chat_id = uuid4()
@@ -152,3 +168,65 @@ async def test_messages_create_and_list_orders_by_created_at_then_id(
     assert list_response.status_code == 200
     listed_ids = [message["id"] for message in list_response.json()]
     assert listed_ids == ordered_ids
+
+
+@pytest.mark.asyncio
+async def test_ask_persists_user_and_assistant_messages(
+    api_client: AsyncClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    project, chat = await _create_project_and_chat(api_client, tmp_path)
+
+    async def fake_provider(*args, **kwargs) -> str:
+        return "Add a small installation note."
+
+    monkeypatch.setattr("app.services.ask_service.AskService._call_ask_provider", fake_provider)
+
+    response = await api_client.post(
+        f"/chats/{chat['id']}/ask",
+        json={
+            "project_id": project["id"],
+            "prompt": "Read README.md and suggest one small improvement.",
+            "file_paths": ["README.md"],
+        },
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["model"] == "cx/gpt-5.4"
+    assert payload["file_paths"] == ["README.md"]
+    assert payload["user_message"]["role"] == "user"
+    assert payload["assistant_message"]["role"] == "assistant"
+    assert payload["assistant_message"]["content"] == "Add a small installation note."
+
+    list_response = await api_client.get(f"/chats/{chat['id']}/messages")
+
+    assert list_response.status_code == 200
+    assert [message["role"] for message in list_response.json()] == ["user", "assistant"]
+
+
+@pytest.mark.asyncio
+async def test_ask_returns_clear_502_when_provider_is_not_configured(
+    api_client: AsyncClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    project, chat = await _create_project_and_chat(api_client, tmp_path)
+
+    response = await api_client.post(
+        f"/chats/{chat['id']}/ask",
+        json={
+            "project_id": project["id"],
+            "prompt": "Read README.md.",
+            "file_paths": ["README.md"],
+        },
+    )
+
+    assert response.status_code == 502
+    assert response.json() == {
+        "code": "external_service_error",
+        "detail": "Ask / Read-only requires OMNIROUTE_BASE_URL and OMNIROUTE_API_KEY to be configured.",
+    }

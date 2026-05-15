@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  ask,
   createMessage,
   getApiBaseUrl,
   getHealth,
@@ -44,6 +45,47 @@ test.afterEach(() => {
   } else {
     process.env.NEXT_PUBLIC_API_BASE_URL = originalApiBaseUrl;
   }
+});
+
+test('ask sends a read-only request to the chat ask endpoint', async () => {
+  const calls = setFetch(() =>
+    mockJsonResponse({
+      user_message: {
+        id: 'message-1',
+        chat_id: 'chat-1',
+        role: 'user',
+        content: 'Read README.md',
+        metadata_json: { mode: 'ask' },
+        created_at: '2026-05-13T00:00:00Z',
+      },
+      assistant_message: {
+        id: 'message-2',
+        chat_id: 'chat-1',
+        role: 'assistant',
+        content: 'Suggestion',
+        metadata_json: { mode: 'ask' },
+        created_at: '2026-05-13T00:00:00Z',
+      },
+      model: 'cx/gpt-5.4',
+      file_paths: ['README.md'],
+    }),
+  );
+
+  await ask('chat-1', {
+    project_id: 'project-1',
+    prompt: 'Read README.md',
+    file_paths: ['README.md'],
+    model: null,
+  });
+
+  assert.equal(calls[0]?.input, 'http://127.0.0.1:9000/chats/chat-1/ask');
+  assert.equal(calls[0]?.init?.method, 'POST');
+  assert.equal(calls[0]?.init?.body, JSON.stringify({
+    project_id: 'project-1',
+    prompt: 'Read README.md',
+    file_paths: ['README.md'],
+    model: null,
+  }));
 });
 
 test('getApiBaseUrl trims a trailing slash and defaults to localhost backend', () => {
