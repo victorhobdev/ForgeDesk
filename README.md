@@ -39,7 +39,7 @@ docker compose up -d --build
 
 The Compose backend runs database migrations before starting FastAPI.
 
-When registering a project through the UI while using Docker Compose, use the Compose-safe mounted path on both fields:
+When registering a project through the UI while using Docker Compose, use the Compose-safe mounted path on both fields. For this repository, the concrete value is `/host-projects/ForgeDesk` for both `host_path` and `container_path`:
 
 - `host_path`: `/host-projects/ForgeDesk`
 - `container_path`: `/host-projects/ForgeDesk`
@@ -49,9 +49,9 @@ For any other repository mounted into the same parent directory, keep the same p
 - `host_path`: `/host-projects/NOME_DO_PROJETO`
 - `container_path`: `/host-projects/NOME_DO_PROJETO`
 
-Do not paste a direct Windows path, such as `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk`, when the backend is running in Docker Compose. Windows paths only work when the backend is running directly on Windows outside Docker.
+This Compose-safe registration pattern matters because the backend resolves project paths from inside the container namespace. Do not paste a direct Windows path, such as `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk`, when the backend is running in Docker Compose. Windows paths only work when the backend is running directly on Windows outside Docker.
 
-Ask / Read-only uses an OpenAI-compatible OmniRoute endpoint from the backend. In Docker Compose, set:
+Ask / Read-only uses an OpenAI-compatible OmniRoute endpoint from the backend. Ask is the default, read-only mode and never creates a SWE-AF execution. Build is the explicit mode that creates a backend-managed `safe_run` execution and can change repository files. In Docker Compose, set:
 
 ```bash
 OMNIROUTE_BASE_URL=http://host.docker.internal:20128/v1

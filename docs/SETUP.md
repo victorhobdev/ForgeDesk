@@ -62,9 +62,9 @@ host_path=/host-projects/ForgeDesk
 container_path=/host-projects/ForgeDesk
 ```
 
-Direct Windows paths only work when the backend is running outside Docker.
+Direct Windows paths only work when the backend is running outside Docker, because the backend process inside Compose resolves repository paths from the mounted container filesystem.
 
-Use `/host-projects/ForgeDesk` as the concrete ForgeDesk example whenever you register this repository through the UI while Compose is running the backend.
+Use `/host-projects/ForgeDesk` as the concrete ForgeDesk example whenever you register this repository through the UI while Compose is running the backend. The same Compose-safe value belongs in both `host_path` and `container_path` for this repo.
 
 If you already run PostgreSQL locally, point `DATABASE_URL` at that instance instead.
 
@@ -147,5 +147,7 @@ After startup, the main operator loop should have these runtime surfaces availab
 - Ask / Read-only turns that stay read-only and Build turns that create `safe_run` executions
 - backend Git status and diff routes that wrap `git status` and `git diff`
 - backend write routes that wrap commit, pull rebase, push, and PR creation
+
+The operator flow remains: project -> chat -> message -> Ask or Build -> status/result -> Git.
 
 For the operator workflow after startup, continue with `docs/USAGE.md`.

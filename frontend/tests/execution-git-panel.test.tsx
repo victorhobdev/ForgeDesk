@@ -233,7 +233,11 @@ test('test_execution_panel_status_mapping_and_build_only_copy', () => {
     }),
   );
 
-  assert.ok(view.getByText('Track Build executions only. Ask replies appear in the conversation timeline instead of this panel.'));
+  assert.ok(
+    view.getByText(
+      'Track the latest safe-run execution. No executions yet means Ask stayed read-only or Build has not been started. Ask replies appear in the conversation timeline instead of this panel.',
+    ),
+  );
   assert.ok(view.getAllByText('Build in progress.').length >= 1);
 });
 
@@ -249,7 +253,7 @@ test('test_execution_panel_empty_and_failure_states_render_operator_copy', () =>
     }),
   );
 
-  assert.ok(emptyView.getAllByText('No Build execution selected. Ask replies appear in the conversation, not here.').length >= 1);
+  assert.ok(emptyView.getAllByText('No executions yet. Ask replies appear in the conversation, not here.').length >= 1);
   cleanup();
 
   const failureView = render(
