@@ -17,7 +17,12 @@ from app.schemas.common import MessageRole
 
 
 SAFE_TEXT_EXTENSIONS = {".md", ".txt", ".py", ".ts", ".tsx", ".json", ".yml", ".yaml"}
-DEFAULT_ASK_FILES = ("README.md",)
+
+
+@dataclass(frozen=True)
+class AskProviderResult:
+    answer: str
+    provider: str | None
 
 
 @dataclass(frozen=True)
@@ -45,20 +50,26 @@ class AskService:
             raise ConflictError("chat does not belong to project.")
 
         file_contexts = self._read_project_files(project, data.file_paths)
+        used_context_files = [item.relative_path for item in file_contexts]
         model = data.model or self.settings.default_ask_model
-        answer = await self._call_ask_provider(model=model, prompt=data.prompt, file_contexts=file_contexts)
 
         user_message = Message(
             chat_id=chat.id,
             role=MessageRole.USER.value,
             content=data.prompt,
-            metadata_json={"mode": "ask", "file_paths": [item.relative_path for item in file_contexts]},
+            metadata_json={"mode": "ask", "used_context_files": used_context_files},
         )
+        provider_result = await self._resolve_ask_provider(model=model, prompt=data.prompt, file_contexts=file_contexts)
         assistant_message = Message(
             chat_id=chat.id,
             role=MessageRole.ASSISTANT.value,
-            content=answer,
-            metadata_json={"mode": "ask", "model": model, "file_paths": [item.relative_path for item in file_contexts]},
+            content=provider_result.answer,
+            metadata_json={
+                "mode": "ask",
+                "provider": provider_result.provider,
+                "used_context_files": used_context_files,
+                "ask_status": "answered" if provider_result.provider is not None else "provider_not_configured",
+            },
         )
         session.add(user_message)
         session.add(assistant_message)
@@ -69,8 +80,8 @@ class AskService:
         return AskResult(
             user_message=user_message,
             assistant_message=assistant_message,
-            provider="omniroute",
-            used_context_files=[item.relative_path for item in file_contexts],
+            provider=provider_result.provider,
+            used_context_files=used_context_files,
         )
 
     async def _get_chat(self, session: AsyncSession, chat_id: UUID) -> Chat:
@@ -86,9 +97,9 @@ class AskService:
         return project
 
     def _read_project_files(self, project: Project, file_paths: list[str] | None) -> list[ReadFileContext]:
-        requested_paths = file_paths or list(DEFAULT_ASK_FILES)
+        requested_paths = file_paths or []
         if not requested_paths:
-            raise ValidationError("file_paths must include at least one file.")
+            return []
 
         project_root = Path(project.host_path).expanduser().resolve()
         total_bytes = 0
@@ -130,18 +141,30 @@ class AskService:
 
         return contexts
 
+    async def _resolve_ask_provider(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        file_contexts: list[ReadFileContext],
+    ) -> AskProviderResult:
+        base_url = (self.settings.omniroute_base_url or "").strip()
+        api_key = (self.settings.omniroute_api_key or "").strip()
+        if not base_url or not api_key:
+            return AskProviderResult(answer="Ask provider is not configured.", provider=None)
+
+        answer = await self._call_ask_provider(model=model, prompt=prompt, file_contexts=file_contexts)
+        return AskProviderResult(answer=answer, provider="omniroute")
+
     async def _call_ask_provider(self, *, model: str, prompt: str, file_contexts: list[ReadFileContext]) -> str:
         base_url = (self.settings.omniroute_base_url or "").rstrip("/")
         api_key = self.settings.omniroute_api_key or ""
-        if not base_url or not api_key:
-            raise ExternalServiceError(
-                "Ask / Read-only requires OMNIROUTE_BASE_URL and OMNIROUTE_API_KEY to be configured."
-            )
 
-        context = "\n\n".join(
-            f"--- {item.relative_path} ---\n{item.content}"
-            for item in file_contexts
-        )
+        context = "\n\n".join(f"--- {item.relative_path} ---\n{item.content}" for item in file_contexts)
+        user_content = f"User request:\n{prompt}"
+        if context:
+            user_content = f"{user_content}\n\nProject context:\n{context}"
+
         payload = {
             "model": model,
             "messages": [
@@ -154,7 +177,7 @@ class AskService:
                 },
                 {
                     "role": "user",
-                    "content": f"User request:\n{prompt}\n\nProject context:\n{context}",
+                    "content": user_content,
                 },
             ],
             "temperature": 0.2,
