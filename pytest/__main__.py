@@ -1,10 +1,27 @@
 from __future__ import annotations
 
 import importlib.util
+import importlib.machinery
 import inspect
 import sys
 import traceback
 from pathlib import Path
+
+
+def _run_installed_pytest() -> int | None:
+    repo_root = Path(__file__).resolve().parent.parent
+    search_path = [path for path in sys.path if Path(path or ".").resolve() != repo_root]
+    spec = importlib.machinery.PathFinder.find_spec("pytest", search_path)
+
+    if spec is None or spec.loader is None or spec.origin is None:
+        return None
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    console_main = getattr(module, "console_main", None)
+    if console_main is None:
+        return None
+    return int(console_main())
 
 
 def _ensure_backend_on_path() -> None:
@@ -69,6 +86,10 @@ def _run_test_functions(module_path: Path) -> list[str]:
 
 
 def main() -> int:
+    installed_result = _run_installed_pytest()
+    if installed_result is not None:
+        return installed_result
+
     _ensure_backend_on_path()
     arguments = sys.argv[1:]
     failures: list[str] = []
