@@ -32,7 +32,7 @@ Frontend settings live in `frontend/.env.local`. Start from `frontend/.env.local
 
 The frontend only talks to the backend base URL. It does not call SWE-AF endpoints directly.
 
-Ask / Read-only uses OmniRoute from the backend through an OpenAI-compatible `/chat/completions` endpoint. Build mode uses the existing SWE-AF execution path.
+Ask / Read-only is the default chat mode. It uses OmniRoute from the backend through an OpenAI-compatible `/chat/completions` endpoint, stays read-only, and never creates a SWE-AF execution. Build is the explicit mode and uses the existing SWE-AF `safe_run` execution path.
 
 ## Local Database
 
@@ -48,7 +48,7 @@ To run the full local stack in containers instead of separate terminals, use:
 docker compose up -d --build
 ```
 
-In Docker Compose, the backend container mounts `C:/Users/Vitinho/Desktop/Projetos` at `/host-projects`. Register projects in the UI with the mounted container path, not the Windows path:
+In Docker Compose, the backend container mounts `C:/Users/Vitinho/Desktop/Projetos` at `/host-projects`. Register projects in the UI with the Compose-safe mounted container path on both fields, not the Windows path:
 
 ```text
 host_path=/host-projects/NOME_DO_PROJETO
@@ -62,7 +62,9 @@ host_path=/host-projects/ForgeDesk
 container_path=/host-projects/ForgeDesk
 ```
 
-Direct Windows paths only work when the backend is running outside Docker.
+Direct Windows paths only work when the backend is running outside Docker, because the backend process inside Compose resolves repository paths from the mounted container filesystem.
+
+Use `/host-projects/ForgeDesk` as the concrete ForgeDesk example whenever you register this repository through the UI while Compose is running the backend. The same Compose-safe value belongs in both `host_path` and `container_path` for this repo.
 
 If you already run PostgreSQL locally, point `DATABASE_URL` at that instance instead.
 
@@ -109,6 +111,8 @@ In Docker Compose, Ask reaches host OmniRoute through:
 - `OMNIROUTE_API_KEY` supplied from your shell or `.env`
 - `DEFAULT_ASK_MODEL=cx/gpt-5.4`
 
+If `OMNIROUTE_API_KEY` is missing, Ask still persists the user prompt and assistant reply, and the assistant message is exactly `Ask provider is not configured.`. Build continues to work independently.
+
 ## Frontend Runtime
 
 Install frontend dependencies:
@@ -140,7 +144,10 @@ After startup, the main operator loop should have these runtime surfaces availab
 
 - backend health at `/health`
 - project, chat, message, and execution routes on the backend
+- Ask / Read-only turns that stay read-only and Build turns that create `safe_run` executions
 - backend Git status and diff routes that wrap `git status` and `git diff`
 - backend write routes that wrap commit, pull rebase, push, and PR creation
+
+The operator flow remains: project -> chat -> message -> Ask or Build -> status/result -> Git.
 
 For the operator workflow after startup, continue with `docs/USAGE.md`.
