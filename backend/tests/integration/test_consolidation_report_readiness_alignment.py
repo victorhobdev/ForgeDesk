@@ -5,7 +5,18 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REPORT_PATH = REPO_ROOT / ".artifacts" / "plan" / "consolidation-report.md"
-DEFAULT_CANONICAL_BRANCH = "feature/ede6af3b-continue-forgedesk"
+
+
+def _current_branch_name() -> str:
+    return subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "branch", "--show-current"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+DEFAULT_CANONICAL_BRANCH = _current_branch_name()
 REQUIRED_BRANCHES = (
     "main",
     "feature/4c8133af-continue-forgedesk",

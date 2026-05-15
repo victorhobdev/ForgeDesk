@@ -484,3 +484,34 @@ test('operator empty states guide no-project no-chat and no-message workflow sta
   assert.ok(messagesSection);
   assert.ok(within(messagesSection as HTMLElement).getByText(/No chat selected\. Complete Step 2 before composing a message/i));
 });
+
+test('selected chat with no messages shows step-3 empty state guidance', async () => {
+  const view = render(
+    React.createElement(ChatPanel, {
+      projectId: 'project-1',
+      projectName: 'Alpha',
+      chats: [createChat('chat-1', 'project-1', 'General')],
+      selectedChatId: 'chat-1',
+      selectedChatTitle: 'General',
+      messages: [],
+      isLoadingChats: false,
+      isLoadingMessages: false,
+      error: null,
+      onSelectChat: () => undefined,
+      onCreateChat: async () => undefined,
+      onCreateMessage: async () => undefined,
+      onAsk: async () => ({
+        user_message: createMessage('message-user', 'chat-1', 'ignored'),
+        assistant_message: createMessage('message-assistant', 'chat-1', 'ignored', 'assistant'),
+        provider: null,
+        used_context_files: [],
+      }),
+      showChatManagement: false,
+      showConversation: true,
+    }),
+  );
+
+  const messagesSection = view.getByRole('heading', { name: 'Messages' }).parentElement;
+  assert.ok(messagesSection);
+  assert.ok(within(messagesSection as HTMLElement).getByText(/No messages yet\. Step 3 starts here: write the first Ask or Build request for this chat\./i));
+});
