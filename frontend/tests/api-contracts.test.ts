@@ -73,7 +73,7 @@ test('ask response contract supports provider-present typing and ask mode union'
   assert.equal(response.provider, 'omniroute');
   assert.deepEqual(response.used_context_files, ['README.md']);
   assert.equal(response.assistant_message.role, 'assistant');
-}
+});
 
 test('ask response contract supports provider-null prompt-only responses', async () => {
   const calls = setFetch(() =>
@@ -108,7 +108,7 @@ test('ask response contract supports provider-null prompt-only responses', async
   assert.equal(response.provider, null);
   assert.deepEqual(response.used_context_files, []);
   assert.equal(response.assistant_message.content, 'Ask provider is not configured.');
-}
+});
 
 test('build message route and typing remain unchanged', async () => {
   const buildMode: ChatRunMode = 'build';
