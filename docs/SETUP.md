@@ -1,153 +1,242 @@
 # Setup
 
-## Overview
+Este guia descreve o setup operacional atual do ForgeDesk.
 
-ForgeDesk runs as a local stack made up of:
+Para estado real e gaps, consulte `docs/CURRENT_STATE.md`. Para escopo e roadmap, consulte `docs/FORGEDESK_SCOPE.md` e `docs/FORGEDESK_ROADMAP.md`.
 
-- PostgreSQL for persistence
-- a FastAPI backend in `backend/`
-- a Next.js frontend in `frontend/`
-- optional SWE-AF services reached by the backend over HTTP
+## Stack Atual
 
-The default local operator setup is backend on `http://127.0.0.1:8000` and frontend on `http://localhost:3000`.
+ForgeDesk roda localmente com:
 
-## Environment Files
+- PostgreSQL;
+- backend FastAPI em `backend/`;
+- frontend Next.js em `frontend/`;
+- SWE-AF acessado pelo backend para Build;
+- OmniRoute opcional para Ask / Read-only;
+- Git e GitHub CLI executados somente pelo backend.
 
-Backend settings live in `backend/.env`. Start from `backend/.env.example` and update values for your machine.
+Portas operacionais padronizadas:
 
-Important backend variables:
+- frontend: `http://localhost:3000`;
+- backend: `http://localhost:8000`;
+- PostgreSQL: `localhost:5432`;
+- SWE-AF host: `http://host.docker.internal:8080` no Docker Compose;
+- OmniRoute host: `http://host.docker.internal:20128/v1` no Docker Compose.
 
-- `DATABASE_URL=postgresql://forgedesk:forgedesk@localhost:5432/forgedesk`
-- `BACKEND_CORS_ORIGIN=http://localhost:3000`
-- `SWE_AF_BASE_URL=http://localhost:8080`
-- `SWE_PLANNER_HEALTH_URL=http://localhost:8003/health`
-- `SWE_FAST_HEALTH_URL=http://localhost:8004/health`
-- `OMNIROUTE_BASE_URL=http://localhost:20128/v1`
-- `OMNIROUTE_API_KEY=...`
-- `DEFAULT_ASK_MODEL=cx/gpt-5.4`
+Observacao: o fallback interno do frontend usa `http://localhost:8000`, alinhado com `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`.
 
-Frontend settings live in `frontend/.env.local`. Start from `frontend/.env.local.example`.
+## Docker Compose
 
-- `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`
-
-The frontend only talks to the backend base URL. It does not call SWE-AF endpoints directly.
-
-Ask / Read-only is the default chat mode. It uses OmniRoute from the backend through an OpenAI-compatible `/chat/completions` endpoint, stays read-only, and never creates a SWE-AF execution. Build is the explicit mode and uses the existing SWE-AF `safe_run` execution path.
-
-## Local Database
-
-Use Docker Compose if you want a local PostgreSQL instance managed by the repository:
-
-```bash
-docker compose up db
-```
-
-To run the full local stack in containers instead of separate terminals, use:
+Da raiz do repo:
 
 ```bash
 docker compose up -d --build
 ```
 
-In Docker Compose, the backend container mounts `C:/Users/Vitinho/Desktop/Projetos` at `/host-projects`. Register projects in the UI with the Compose-safe mounted container path on both fields, not the Windows path:
+O Compose atual:
+
+- sobe `db` com `postgres:16-alpine`;
+- builda `backend` a partir de `backend/Dockerfile`;
+- roda `alembic upgrade head` antes de iniciar Uvicorn;
+- inicia backend em `0.0.0.0:8000`;
+- inicia frontend com `node:22-alpine`;
+- ativa pnpm via Corepack;
+- expõe frontend em `localhost:3000`;
+- monta `C:/Users/Vitinho/Desktop/Projetos` em `/host-projects`;
+- usa `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`.
+
+O frontend fala apenas com o backend e nao chama SWE-AF diretamente.
+
+Ask / Read-only e o modo padrao. Ele usa OmniRoute a partir do backend por um endpoint OpenAI-compatible `/chat/completions`, permanece read-only e nunca cria execucao SWE-AF. Build e o modo explicito e usa o caminho existente `safe_run`.
+
+## Local Database
+
+Use Docker Compose se quiser apenas o PostgreSQL gerenciado pelo repo:
+
+```bash
+docker compose up db
+```
+
+Para a stack completa, continue preferindo `docker compose up -d --build`.
+
+## Arquivo `.env` Da Raiz
+
+Para Docker Compose, crie `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk\.env`.
+
+Exemplo:
+
+```env
+POSTGRES_DB=forgedesk
+POSTGRES_USER=forgedesk
+POSTGRES_PASSWORD=forgedesk
+POSTGRES_PORT=5432
+
+BACKEND_PORT=8000
+FRONTEND_PORT=3000
+
+OMNIROUTE_BASE_URL=http://host.docker.internal:20128/v1
+OMNIROUTE_API_KEY=sua-chave
+DEFAULT_ASK_MODEL=cx/gpt-5.4
+```
+
+Nao coloque segredo em `.env.example`.
+
+## Backend Fora Do Docker
+
+Use `backend/.env` quando rodar o backend diretamente no Windows.
+
+Exemplo:
+
+```env
+APP_ENV=development
+APP_HOST=127.0.0.1
+APP_PORT=8000
+BACKEND_CORS_ORIGIN=http://localhost:3000
+DATABASE_URL=postgresql+asyncpg://forgedesk:forgedesk@localhost:5432/forgedesk
+SWE_AF_BASE_URL=http://localhost:8080
+SWE_PLANNER_HEALTH_URL=http://localhost:8003/health
+SWE_FAST_HEALTH_URL=http://localhost:8004/health
+SWE_HEALTH_ENABLED=false
+OMNIROUTE_BASE_URL=http://localhost:20128/v1
+OMNIROUTE_API_KEY=sua-chave
+DEFAULT_ASK_MODEL=cx/gpt-5.4
+```
+
+O backend usa SQLAlchemy async. Para runtime local, prefira `postgresql+asyncpg://...`.
+
+## Frontend Fora Do Docker
+
+Use `frontend/.env.local`:
+
+```env
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+```
+
+Instale e rode:
+
+```bash
+pnpm --dir frontend install
+pnpm --dir frontend dev
+```
+
+## Cadastro De Projeto Em Docker
+
+Quando backend roda no container, cadastre caminhos montados. No Docker Compose, o backend monta `C:/Users/Vitinho/Desktop/Projetos` em `/host-projects`, entao registre o projeto com o caminho montado em ambos os campos:
 
 ```text
 host_path=/host-projects/NOME_DO_PROJETO
 container_path=/host-projects/NOME_DO_PROJETO
 ```
 
-For example, the Windows repository `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk` is registered as:
+Exemplo para o proprio ForgeDesk:
 
 ```text
 host_path=/host-projects/ForgeDesk
 container_path=/host-projects/ForgeDesk
 ```
 
-Direct Windows paths only work when the backend is running outside Docker, because the backend process inside Compose resolves repository paths from the mounted container filesystem.
+Caminhos Windows diretos, como `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk`, so devem ser usados quando o backend roda fora do Docker, porque o backend dentro do Compose resolve caminhos a partir do filesystem montado do container.
 
-Use `/host-projects/ForgeDesk` as the concrete ForgeDesk example whenever you register this repository through the UI while Compose is running the backend. The same Compose-safe value belongs in both `host_path` and `container_path` for this repo.
+Use `/host-projects/ForgeDesk` como exemplo concreto deste repositorio sempre que o backend estiver rodando no Compose. O mesmo valor deve ser usado para `host_path` e `container_path`.
 
-If you already run PostgreSQL locally, point `DATABASE_URL` at that instance instead.
+Windows paths, como `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk`, so devem ser usados quando o backend roda diretamente no Windows fora do Docker.
 
-## Backend Install And Migrations
-
-Install the backend package from the repository root:
+## Validacoes Rapidas
 
 ```bash
-python -m pip install -e backend
+docker compose config
+docker compose up -d --build
+docker compose ps
+curl http://localhost:8000/health
+curl http://localhost:8000/projects
 ```
 
-Run the schema migration from `backend/`:
+Frontend:
+
+```text
+http://localhost:3000
+```
+
+Backend:
+
+```text
+http://localhost:8000/health
+```
+
+## Testes
+
+Backend:
 
 ```bash
-alembic upgrade head
+python -m pytest -q backend/tests/unit backend/tests/integration
 ```
 
-This slice is PostgreSQL-only. `alembic upgrade head` is the expected schema setup path. In Docker Compose, the backend command runs this automatically before starting Uvicorn, so a fresh database does not break `/projects`.
-
-## Backend Runtime
-
-Start the backend from `backend/` with the documented local port:
-
-```bash
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-The backend owns:
-
-- database access
-- SWE-AF health and execution calls
-- project path validation
-- all Git and `gh` subprocess execution
-
-When running in Docker Compose, the backend reaches host SWE-AF services through:
-
-- `SWE_AF_BASE_URL=http://host.docker.internal:8080`
-- `SWE_PLANNER_HEALTH_URL=http://host.docker.internal:8003/health`
-- `SWE_FAST_HEALTH_URL=http://host.docker.internal:8004/health`
-
-In Docker Compose, Ask reaches host OmniRoute through:
-
-- `OMNIROUTE_BASE_URL=http://host.docker.internal:20128/v1`
-- `OMNIROUTE_API_KEY` supplied from your shell or `.env`
-- `DEFAULT_ASK_MODEL=cx/gpt-5.4`
-
-If `OMNIROUTE_API_KEY` is missing, Ask still persists the user prompt and assistant reply, and the assistant message is exactly `Ask provider is not configured.`. Build continues to work independently.
-
-## Frontend Runtime
-
-Install frontend dependencies:
-
-```bash
-pnpm --dir frontend install
-```
-
-Start the frontend development server:
-
-```bash
-pnpm --dir frontend dev
-```
-
-Open the frontend in the browser and it will call the backend at `NEXT_PUBLIC_API_BASE_URL`.
-
-The frontend package manager is pnpm. `frontend/pnpm-lock.yaml` is versioned for repeatable installs; `node_modules/` and `.next/` are generated local outputs and are ignored.
-
-Frontend validation commands:
+Frontend:
 
 ```bash
 pnpm --dir frontend test -- --runInBand
 pnpm --dir frontend build
 ```
 
-## Sanity Checks
+Se a suite completa falhar por ambiente local, consulte `docs/CURRENT_STATE.md` e rode primeiro os testes focados de Ask/Build/Git.
 
-After startup, the main operator loop should have these runtime surfaces available:
+Este slice e PostgreSQL-only. `alembic upgrade head` e o caminho esperado para preparar schema. No Docker Compose, o comando do backend executa isso automaticamente antes de iniciar o Uvicorn, entao um banco novo nao deve quebrar `/projects`.
 
-- backend health at `/health`
-- project, chat, message, and execution routes on the backend
-- Ask / Read-only turns that stay read-only and Build turns that create `safe_run` executions
-- backend Git status and diff routes that wrap `git status` and `git diff`
-- backend write routes that wrap commit, pull rebase, push, and PR creation
+## Backend Runtime
 
-The operator flow remains: project -> chat -> message -> Ask or Build -> status/result -> Git.
+Inicie o backend a partir de `backend/` com a porta local documentada:
 
-For the operator workflow after startup, continue with `docs/USAGE.md`.
+```bash
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+O backend controla:
+
+- acesso ao banco;
+- health checks e execucoes SWE-AF;
+- validacao de caminhos de projeto;
+- toda execucao de subprocessos Git e `gh`.
+
+Quando roda no Docker Compose, o backend alcanca os servicos SWE-AF do host via:
+
+- `SWE_AF_BASE_URL=http://host.docker.internal:8080`;
+- `SWE_PLANNER_HEALTH_URL=http://host.docker.internal:8003/health`;
+- `SWE_FAST_HEALTH_URL=http://host.docker.internal:8004/health`.
+
+No Docker Compose, Ask alcanca OmniRoute do host via:
+
+- `OMNIROUTE_BASE_URL=http://host.docker.internal:20128/v1`;
+- `OMNIROUTE_API_KEY` fornecida pelo shell ou `.env`;
+- `DEFAULT_ASK_MODEL=cx/gpt-5.4`.
+
+Se `OMNIROUTE_API_KEY` estiver ausente, Ask ainda persiste o prompt do usuario e a resposta do assistente, e a mensagem do assistente deve ser exatamente `Ask provider is not configured.`. Build continua funcionando de forma independente.
+
+## Frontend Runtime
+
+Instale dependencias do frontend:
+
+```bash
+pnpm --dir frontend install
+```
+
+Inicie o servidor de desenvolvimento:
+
+```bash
+pnpm --dir frontend dev
+```
+
+Abra o frontend no browser; ele chama o backend definido em `NEXT_PUBLIC_API_BASE_URL`.
+
+O gerenciador do frontend e pnpm. `frontend/pnpm-lock.yaml` deve continuar versionado para installs reproduziveis; `node_modules/` e `.next/` sao saidas locais geradas e devem permanecer ignoradas.
+
+Depois do startup, o loop principal do operador deve expor:
+
+- health do backend em `/health`;
+- rotas de projeto, chat, mensagem e execucao no backend;
+- turns de Ask / Read-only que permanecem read-only e turns de Build que criam execucoes `safe_run`;
+- rotas backend de Git status e diff que encapsulam `git status` e `git diff`;
+- rotas backend de escrita para commit, pull rebase, push e criacao de PR.
+
+O fluxo do operador permanece: project -> chat -> message -> Ask ou Build -> status/result -> Git.
+
+Para o fluxo operacional depois do startup, continue em `docs/USAGE.md`.

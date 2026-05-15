@@ -86,6 +86,14 @@ For split local development outside Docker:
 
 ## Documentation
 
+- See `docs/CURRENT_STATE.md` for the inspected implementation state and real gaps.
+- See `docs/FORGEDESK_SCOPE.md` for product boundaries and MVP scope.
+- See `docs/FORGEDESK_ROADMAP.md` for the phased roadmap.
+- See `docs/WORKFLOW_CONTRACT.md` for the official Ask/Plan/Build/Review/Fix/Final Report contract.
+- See `docs/RUN_STATE_MODEL.md` for the target run state model.
+- See `docs/LOOP_POLICY.md` for controlled review/test/fix loop rules.
+- See `docs/AGENT_ROLES.md` for the logical MVP agent roles.
+- See `docs/OUT_OF_SCOPE.md` for explicit non-goals.
 - See `docs/SETUP.md` for environment files, PostgreSQL setup, and exact startup commands.
 - See `docs/USAGE.md` for the end-to-end local operator flow.
 - See `docs/GIT_OPERATIONS.md` for the Git route surface, explicit confirmation rules, and authentication caveats.

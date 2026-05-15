@@ -71,6 +71,14 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    setSelectedChatId(null);
+    setSelectedExecutionId(null);
+    setMessages(createLoadable<Message[]>([]));
+    setExecutions(createLoadable<Execution[]>([]));
+    setGitStatus(createLoadable<GitStatusResponse | null>(null));
+    setGitDiff(createLoadable<GitDiffResponse | null>(null));
+    setGitCommandResult(null);
+
     if (selectedProjectId) {
       void loadChats(selectedProjectId);
       void loadGit(selectedProjectId);
@@ -78,13 +86,6 @@ export default function HomePage() {
     }
 
     setChats(createLoadable<Chat[]>([]));
-    setMessages(createLoadable<Message[]>([]));
-    setExecutions(createLoadable<Execution[]>([]));
-    setGitStatus(createLoadable<GitStatusResponse | null>(null));
-    setGitDiff(createLoadable<GitDiffResponse | null>(null));
-    setSelectedChatId(null);
-    setSelectedExecutionId(null);
-    setGitCommandResult(null);
   }, [selectedProjectId]);
 
   useEffect(() => {

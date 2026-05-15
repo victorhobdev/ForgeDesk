@@ -1,47 +1,21 @@
-from __future__ import annotations
-
-import subprocess
 from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-REPORT_PATH = REPO_ROOT / ".artifacts" / "plan" / "consolidation-report.md"
-TEST_PATH = Path(__file__).resolve().relative_to(REPO_ROOT)
 
 
-def _extract_residual_status_block(report_text: str) -> str:
-    marker = "## Residual worktree status\n```text\n"
-    start = report_text.index(marker) + len(marker)
-    end = report_text.index("\n```", start)
-    return report_text[start:end]
+def test_current_docs_replace_removed_consolidation_report_artifact() -> None:
+    artifact_report = REPO_ROOT / ".artifacts" / "plan" / "consolidation-report.md"
+    current_state = REPO_ROOT / "docs" / "CURRENT_STATE.md"
+    roadmap = REPO_ROOT / "docs" / "FORGEDESK_ROADMAP.md"
 
+    assert not artifact_report.exists()
+    assert current_state.exists()
+    assert roadmap.exists()
 
-def test_consolidation_report_records_current_git_status_residuals() -> None:
-    report_text = REPORT_PATH.read_text()
-    residual_block = _extract_residual_status_block(report_text)
-    live_status = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(REPO_ROOT),
-            "status",
-            "--short",
-            "--untracked-files=all",
-            "--",
-            ".",
-            ":(exclude).artifacts/plan/consolidation-report.md",
-            f":(exclude){TEST_PATH.as_posix()}",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.rstrip()
+    current_state_text = current_state.read_text(encoding="utf-8")
+    roadmap_text = roadmap.read_text(encoding="utf-8")
 
-    expected_status = live_status or "CLEAN"
-
-    assert residual_block == expected_status, (
-        "the consolidation report should record every current git status residual "
-        "exactly as reported by git status --short --untracked-files=all, "
-        "excluding the report file and this contract test file that are updated "
-        "to publish and validate that snapshot"
-    )
+    assert "## Implementado" in current_state_text
+    assert "## Parcialmente implementado" in current_state_text
+    assert "PLAN, REVIEW, FIX, loop formal e FINAL_REPORT ficam para fases posteriores." in roadmap_text

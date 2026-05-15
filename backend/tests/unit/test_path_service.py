@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 import pytest
 
@@ -10,7 +11,7 @@ def test_ensure_host_path_exists_rejects_missing_path(tmp_path: Path) -> None:
     service = PathService()
     missing_path = tmp_path / "missing-repo"
 
-    with pytest.raises(ValidationError, match=f"host_path does not exist: {missing_path}"):
+    with pytest.raises(ValidationError, match=re.escape(f"host_path does not exist: {missing_path}")):
         service.ensure_host_path_exists(str(missing_path))
 
 
@@ -19,7 +20,7 @@ def test_ensure_git_repository_rejects_non_git_directory(tmp_path: Path) -> None
     repo_path = tmp_path / "plain-dir"
     repo_path.mkdir()
 
-    with pytest.raises(ValidationError, match=f"host_path is not a Git repository: {repo_path}"):
+    with pytest.raises(ValidationError, match=re.escape(f"host_path is not a Git repository: {repo_path}")):
         service.ensure_git_repository(repo_path)
 
 
@@ -37,7 +38,7 @@ def test_ensure_within_allowed_root_rejects_path_outside_root(tmp_path: Path) ->
     allowed_root.mkdir()
     outside_repo.mkdir()
 
-    with pytest.raises(ValidationError, match=f"host_path is outside allowed_projects_root: {outside_repo}"):
+    with pytest.raises(ValidationError, match=re.escape(f"host_path is outside allowed_projects_root: {outside_repo}")):
         service.ensure_within_allowed_root(outside_repo, str(allowed_root))
 
 

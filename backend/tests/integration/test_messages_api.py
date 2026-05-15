@@ -184,6 +184,9 @@ async def test_ask_persists_user_and_assistant_messages(
     async def fake_provider(*args, **kwargs) -> str:
         return "Add a small installation note."
 
+    monkeypatch.setenv("OMNIROUTE_BASE_URL", "http://provider.test/v1")
+    monkeypatch.setenv("OMNIROUTE_API_KEY", "test-key")
+    get_settings.cache_clear()
     monkeypatch.setattr("app.services.ask_service.AskService._call_ask_provider", fake_provider)
 
     response = await api_client.post(
@@ -221,6 +224,9 @@ async def test_ask_returns_provider_and_used_context_files_for_prompt_only_reque
     async def fake_provider(*args, **kwargs) -> str:
         return "Prompt-only answer."
 
+    monkeypatch.setenv("OMNIROUTE_BASE_URL", "http://provider.test/v1")
+    monkeypatch.setenv("OMNIROUTE_API_KEY", "test-key")
+    get_settings.cache_clear()
     monkeypatch.setattr("app.services.ask_service.AskService._call_ask_provider", fake_provider)
 
     response = await api_client.post(

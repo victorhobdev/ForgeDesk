@@ -10,13 +10,15 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from app.db.base import Base
 
 
+DEFAULT_ALEMBIC_DATABASE_URL = "postgresql+asyncpg://forgedesk:forgedesk@localhost:5432/forgedesk"
+
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 configured_url = config.get_main_option("sqlalchemy.url")
-if (database_url := os.environ.get("DATABASE_URL")) and configured_url.endswith("@localhost:5432/forgedesk"):
+if (database_url := os.environ.get("DATABASE_URL")) and configured_url == DEFAULT_ALEMBIC_DATABASE_URL:
     config.set_main_option("sqlalchemy.url", database_url)
 
 target_metadata = Base.metadata
@@ -44,8 +46,10 @@ def do_run_migrations(connection) -> None:
 
 
 async def run_migrations_online() -> None:
+    section = config.get_section(config.config_ini_section, {})
+    section["sqlalchemy.url"] = config.get_main_option("sqlalchemy.url")
     connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
+        section,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )

@@ -4,12 +4,14 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import time
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from app.models.chat import Chat
@@ -19,6 +21,11 @@ from app.models.project import Project
 
 
 pytestmark = pytest.mark.asyncio
+
+
+async def _committing_session(async_engine) -> AsyncSession:
+    session_factory = async_sessionmaker(bind=async_engine, class_=AsyncSession, expire_on_commit=False)
+    return session_factory()
 
 
 async def test_alembic_upgrade_creates_expected_tables(async_engine) -> None:
@@ -47,6 +54,8 @@ def test_uvicorn_starts_cleanly_with_configured_postgres_database(database_urls)
 
     process = subprocess.Popen(
         [
+            sys.executable,
+            "-m",
             "uvicorn",
             "app.main:app",
             "--host",
@@ -138,7 +147,15 @@ async def test_initial_schema_has_expected_foreign_keys_and_constraints(async_en
     assert "ck_executions_status_valid" in check_names
 
 
-async def test_initial_schema_supports_round_trip_persistence_and_unique_host_paths(db_session) -> None:
+async def test_initial_schema_supports_round_trip_persistence_and_unique_host_paths(async_engine) -> None:
+    db_session = await _committing_session(async_engine)
+    try:
+        await _assert_initial_schema_supports_round_trip_persistence_and_unique_host_paths(db_session)
+    finally:
+        await db_session.close()
+
+
+async def _assert_initial_schema_supports_round_trip_persistence_and_unique_host_paths(db_session) -> None:
     project = Project(
         name="ForgeDesk",
         host_path=f"/tmp/forge-{uuid4().hex}",
@@ -170,10 +187,12 @@ async def test_initial_schema_supports_round_trip_persistence_and_unique_host_pa
     db_session.add_all([project, chat, message, execution])
     await db_session.commit()
     await db_session.refresh(project)
+    project_id = project.id
+    project_host_path = project.host_path
 
     duplicate_project = Project(
         name="Duplicate",
-        host_path=project.host_path,
+        host_path=project_host_path,
         container_path="/workspace/duplicate",
     )
     db_session.add(duplicate_project)
@@ -189,7 +208,7 @@ async def test_initial_schema_supports_round_trip_persistence_and_unique_host_pa
             selectinload(Project.chats).selectinload(Chat.messages),
             selectinload(Project.executions),
         )
-        .where(Project.id == project.id)
+        .where(Project.id == project_id)
     )
 
     assert persisted_project is not None
@@ -212,7 +231,15 @@ async def test_initial_schema_supports_round_trip_persistence_and_unique_host_pa
     assert persisted_project.executions[0].error_message is None
 
 
-async def test_execution_constraints_reject_mismatched_chat_project_and_invalid_mode_or_status(db_session) -> None:
+async def test_execution_constraints_reject_mismatched_chat_project_and_invalid_mode_or_status(async_engine) -> None:
+    db_session = await _committing_session(async_engine)
+    try:
+        await _assert_execution_constraints_reject_mismatched_chat_project_and_invalid_mode_or_status(db_session)
+    finally:
+        await db_session.close()
+
+
+async def _assert_execution_constraints_reject_mismatched_chat_project_and_invalid_mode_or_status(db_session) -> None:
     project = Project(
         name="Primary",
         host_path=f"/tmp/forge-primary-{uuid4().hex}",
@@ -227,10 +254,13 @@ async def test_execution_constraints_reject_mismatched_chat_project_and_invalid_
 
     db_session.add_all([project, other_project, chat])
     await db_session.commit()
+    project_id = project.id
+    other_project_id = other_project.id
+    chat_id = chat.id
 
     mismatched_execution = Execution(
-        chat_id=chat.id,
-        project_id=other_project.id,
+        chat_id=chat_id,
+        project_id=other_project_id,
         swe_execution_id=None,
         mode="safe_run",
         goal="Mismatch project ownership",
@@ -246,8 +276,8 @@ async def test_execution_constraints_reject_mismatched_chat_project_and_invalid_
     await db_session.rollback()
 
     invalid_mode_execution = Execution(
-        chat_id=chat.id,
-        project_id=project.id,
+        chat_id=chat_id,
+        project_id=project_id,
         swe_execution_id=None,
         mode="plan",
         goal="Reject unsupported mode",
@@ -263,8 +293,8 @@ async def test_execution_constraints_reject_mismatched_chat_project_and_invalid_
     await db_session.rollback()
 
     invalid_status_execution = Execution(
-        chat_id=chat.id,
-        project_id=project.id,
+        chat_id=chat_id,
+        project_id=project_id,
         swe_execution_id=None,
         mode="safe_run",
         goal="Reject unsupported status",
@@ -280,7 +310,15 @@ async def test_execution_constraints_reject_mismatched_chat_project_and_invalid_
     await db_session.rollback()
 
 
-async def test_execution_partial_unique_index_allows_only_one_active_execution_per_chat(db_session) -> None:
+async def test_execution_partial_unique_index_allows_only_one_active_execution_per_chat(async_engine) -> None:
+    db_session = await _committing_session(async_engine)
+    try:
+        await _assert_execution_partial_unique_index_allows_only_one_active_execution_per_chat(db_session)
+    finally:
+        await db_session.close()
+
+
+async def _assert_execution_partial_unique_index_allows_only_one_active_execution_per_chat(db_session) -> None:
     project = Project(
         name="ForgeDesk",
         host_path=f"/tmp/forge-active-{uuid4().hex}",
@@ -289,10 +327,12 @@ async def test_execution_partial_unique_index_allows_only_one_active_execution_p
     chat = Chat(project=project, title="Active execution guard")
     db_session.add_all([project, chat])
     await db_session.commit()
+    project_id = project.id
+    chat_id = chat.id
 
     first_active_execution = Execution(
-        chat_id=chat.id,
-        project_id=project.id,
+        chat_id=chat_id,
+        project_id=project_id,
         swe_execution_id=None,
         mode="safe_run",
         goal="First active execution",
@@ -304,8 +344,8 @@ async def test_execution_partial_unique_index_allows_only_one_active_execution_p
     await db_session.commit()
 
     second_active_execution = Execution(
-        chat_id=chat.id,
-        project_id=project.id,
+        chat_id=chat_id,
+        project_id=project_id,
         swe_execution_id=None,
         mode="safe_run",
         goal="Second active execution",
@@ -321,8 +361,8 @@ async def test_execution_partial_unique_index_allows_only_one_active_execution_p
     await db_session.rollback()
 
     completed_execution = Execution(
-        chat_id=chat.id,
-        project_id=project.id,
+        chat_id=chat_id,
+        project_id=project_id,
         swe_execution_id=None,
         mode="safe_run",
         goal="Completed execution remains allowed",
@@ -333,5 +373,5 @@ async def test_execution_partial_unique_index_allows_only_one_active_execution_p
     db_session.add(completed_execution)
     await db_session.commit()
 
-    executions = (await db_session.scalars(select(Execution).where(Execution.chat_id == chat.id))).all()
+    executions = (await db_session.scalars(select(Execution).where(Execution.chat_id == chat_id))).all()
     assert {execution.status for execution in executions} == {"created", "completed"}

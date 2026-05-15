@@ -78,7 +78,7 @@ test('ask sends a read-only request to the chat ask endpoint', async () => {
     model: null,
   });
 
-  assert.equal(calls[0]?.input, 'http://127.0.0.1:9000/chats/chat-1/ask');
+  assert.equal(calls[0]?.input, 'http://localhost:8000/chats/chat-1/ask');
   assert.equal(calls[0]?.init?.method, 'POST');
   assert.equal(calls[0]?.init?.body, JSON.stringify({
     project_id: 'project-1',
@@ -90,10 +90,10 @@ test('ask sends a read-only request to the chat ask endpoint', async () => {
 
 test('getApiBaseUrl trims a trailing slash and defaults to localhost backend', () => {
   delete process.env.NEXT_PUBLIC_API_BASE_URL;
-  assert.equal(getApiBaseUrl(), 'http://127.0.0.1:9000');
+  assert.equal(getApiBaseUrl(), 'http://localhost:8000');
 
-  process.env.NEXT_PUBLIC_API_BASE_URL = 'http://localhost:9000/';
-  assert.equal(getApiBaseUrl(), 'http://localhost:9000');
+  process.env.NEXT_PUBLIC_API_BASE_URL = 'http://localhost:8000/';
+  assert.equal(getApiBaseUrl(), 'http://localhost:8000');
 });
 
 test('getHealth builds the expected URL and parses JSON', async () => {
@@ -142,7 +142,7 @@ test('createMessage sends JSON with a content type header', async () => {
     execution: null,
   });
 
-  assert.equal(calls[0]?.input, 'http://127.0.0.1:9000/chats/chat-1/messages');
+  assert.equal(calls[0]?.input, 'http://localhost:8000/chats/chat-1/messages');
   assert.equal(calls[0]?.init?.method, 'POST');
   assert.equal(calls[0]?.init?.body, JSON.stringify({
     role: 'user',

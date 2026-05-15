@@ -16,6 +16,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 import app.models.execution  # noqa: F401
 from app.models.chat import Chat
@@ -432,9 +433,11 @@ def database_urls() -> Iterator[dict[str, str]]:
         connection.execute(text(f'CREATE DATABASE "{database_name}"'))
 
     try:
+        async_url = base_url.set(database=database_name)
+        sync_url = _url_with_driver(base_url, drivername="postgresql+psycopg", database=database_name)
         yield {
-            "async": str(base_url.set(database=database_name)),
-            "sync": str(_url_with_driver(base_url, drivername="postgresql+psycopg", database=database_name)),
+            "async": async_url.render_as_string(hide_password=False),
+            "sync": sync_url.render_as_string(hide_password=False),
         }
     finally:
         with admin_engine.connect() as connection:
@@ -464,9 +467,9 @@ def migrated_database(alembic_config: Config, database_urls: dict[str, str]) -> 
     return database_urls
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture
 async def async_engine(migrated_database: dict[str, str]) -> AsyncIterator:
-    engine = create_async_engine(migrated_database["async"], future=True)
+    engine = create_async_engine(migrated_database["async"], future=True, poolclass=NullPool)
 
     try:
         yield engine

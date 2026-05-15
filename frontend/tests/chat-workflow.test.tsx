@@ -216,6 +216,7 @@ test('chat panel defaults to Ask and resets draft state when selected chat chang
     input: {
       project_id: 'project-1',
       prompt: 'What should we do next?',
+      file_paths: ['README.md'],
     },
   });
   assert.equal(createMessageCalls.length, 0);
@@ -299,6 +300,7 @@ test('homepage ask flow stays read-only and does not reload executions', async (
     input: {
       project_id: 'project-1',
       prompt: 'Can you explain the repo layout?',
+      file_paths: ['README.md'],
     },
   });
   assert.equal(createMessageCalls.length, 0);

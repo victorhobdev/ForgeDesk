@@ -21,7 +21,7 @@ import type {
   Project,
 } from './types';
 
-const DEFAULT_API_BASE_URL = 'http://127.0.0.1:9000';
+const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
 export interface ApiError extends Error {
   code: ApiErrorResponse['code'] | 'unknown_error';

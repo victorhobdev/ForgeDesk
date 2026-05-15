@@ -388,18 +388,19 @@ test('test_page_routes_build_failures_to_execution_state_and_git_failures_to_git
   });
 
   const messageInput = view.getByLabelText('Message') as HTMLTextAreaElement;
-  fireEvent.change(messageInput, { target: { value: 'Run the build' } });
+  await waitFor(() => {
+    assert.equal(messageInput.hasAttribute('disabled'), false);
+  });
+  await user.type(messageInput, 'Run the build');
   const buildModeRadio = view.getAllByRole('radio')[1] as HTMLInputElement;
-  fireEvent.click(buildModeRadio);
+  await user.click(buildModeRadio);
   await waitFor(() => {
     assert.equal(buildModeRadio.checked, true);
   });
   await waitFor(() => {
     assert.ok(view.getByRole('button', { name: 'Start Build' }));
   });
-  const composeForm = messageInput.closest('form');
-  assert.ok(composeForm);
-  fireEvent.submit(composeForm);
+  await user.click(view.getByRole('button', { name: 'Start Build' }));
 
   await waitFor(() => {
     assert.ok(view.getByText('Build request failed.'));

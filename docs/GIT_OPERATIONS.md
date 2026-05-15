@@ -1,68 +1,106 @@
 # Git Operations
 
-## Backend-Mediated Model
+ForgeDesk executa Git e GitHub CLI pelo backend. O browser nao executa comandos locais.
 
-ForgeDesk exposes Git and PR actions through backend routes under `/projects/{project_id}/git/...`.
+## Rotas
 
-The operator model is strict:
+Read-only:
 
-- the browser calls backend HTTP routes only
-- the backend validates the persisted repository path
-- the backend runs an allowlisted Git or `gh` command
-- write actions require explicit confirmation in the request body
+- `GET /projects/{project_id}/git/status`;
+- `GET /projects/{project_id}/git/diff`.
 
-This keeps filesystem access, subprocess execution, and SWE-AF access out of the frontend.
+Write com confirmacao:
 
-## Read-Only Operations
+- `POST /projects/{project_id}/git/commit`;
+- `POST /projects/{project_id}/git/pull-rebase`;
+- `POST /projects/{project_id}/git/push`;
+- `POST /projects/{project_id}/git/pr`.
 
-These actions do not mutate the repository and do not require confirmation:
+## Modelo De Seguranca
 
-- `GET /projects/{project_id}/git/status`
-  Calls backend logic that wraps `git status` using the short status forms required by the service.
-- `GET /projects/{project_id}/git/diff`
-  Calls backend logic that wraps `git diff` and `git diff --stat`.
+O backend:
 
-As an operator, you can think of the UI status panel as a backend-rendered view of `git status` for the registered project.
+- busca o projeto no banco;
+- valida `host_path`;
+- garante que o caminho e um repositorio Git;
+- executa apenas comandos permitidos;
+- retorna stdout, stderr, return code e metadados relevantes.
 
-## Write Operations
+O frontend:
 
-These routes mutate repository or GitHub state and require `confirm=true`:
+- chama apenas rotas HTTP;
+- exige confirmacao visual para acoes write;
+- mostra resultado do comando.
 
-- `POST /projects/{project_id}/git/commit`
-  Runs `git commit -m <message>`.
-- `POST /projects/{project_id}/git/pull-rebase`
-  Runs `git pull --rebase`.
-- `POST /projects/{project_id}/git/push`
-  Runs `git push`.
-- `POST /projects/{project_id}/git/pr`
-  Runs `gh pr create` with title, body, and optional base branch.
+## Comandos Read-only
 
-If `confirm` is missing or false, the backend rejects the request instead of running the command.
+Status:
 
-## Authentication Boundaries
+```bash
+git status
+```
 
-ForgeDesk mediates the subprocess execution path, but it does not replace your local credentials.
+Diff:
 
-- `git push` still depends on your local Git remote configuration and authentication.
-- `gh pr create` still depends on the GitHub CLI being installed and logged in locally.
-- Neither command is auto-triggered by the UI.
-- Both commands require an explicit user action plus `confirm=true` in the request payload.
+```bash
+git diff
+git diff --stat
+```
 
-This distinction matters for operators: the app centralizes control through backend routes, but it intentionally does not automate or bypass trust-sensitive publish steps.
+Essas acoes nao devem alterar arquivos.
 
-## Practical Operator Notes
+## Comandos Write
 
-- Use the UI to inspect status and diff before any write action.
-- Expect backend responses to include stdout, stderr, return code, and PR URL extraction when `gh pr create` prints one.
-- If `git push` or `gh pr create` fails, check local auth, remote configuration, and repository state first.
+Commit:
 
-## Command Coverage Reference
+```bash
+git commit -m "<message>"
+```
 
-The operator documentation intentionally covers the local commands used in acceptance verification:
+Pull rebase:
 
-- `git status`
-- `gh pr create`
-- `alembic upgrade head`
-- `uvicorn app.main:app --host 127.0.0.1 --port 8000`
-- `pnpm --dir frontend dev`
-- `docker compose up`
+```bash
+git pull --rebase
+```
+
+Push:
+
+```bash
+git push
+```
+
+PR:
+
+```bash
+gh pr create --title "<title>" --body "<body>" --base "<base>"
+```
+
+Cada rota write exige `confirm=true`.
+
+## GitHub CLI
+
+O Dockerfile do backend instala `gh`.
+
+Ainda assim, sucesso de PR depende de:
+
+- repo remoto configurado;
+- branch adequada;
+- autenticacao do `gh`;
+- permissao no repositorio.
+
+ForgeDesk nao cria credenciais nem substitui auth local.
+
+## Relacao Com Ask E Build
+
+Ask:
+
+- nao executa Git;
+- nao cria commit;
+- nao cria PR.
+
+Build:
+
+- pode alterar arquivos pelo executor SWE-AF;
+- nao deve fazer push ou PR automaticamente.
+
+Git write continua sendo uma acao separada e confirmada pelo operador.

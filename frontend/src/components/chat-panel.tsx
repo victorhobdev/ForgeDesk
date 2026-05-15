@@ -55,6 +55,7 @@ export function ChatPanel({
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [model, setModel] = useState('');
+  const [askContextPaths, setAskContextPaths] = useState('README.md');
   const [mode, setMode] = useState<ChatRunMode>('ask');
   const [isCreatingChat, setIsCreatingChat] = useState(false);
   const [isCreatingMessage, setIsCreatingMessage] = useState(false);
@@ -63,6 +64,7 @@ export function ChatPanel({
     setMode('ask');
     setContent('');
     setModel('');
+    setAskContextPaths('README.md');
   }, [selectedChatId]);
 
   async function handleCreateChat(event: React.FormEvent<HTMLFormElement>) {
@@ -93,9 +95,15 @@ export function ChatPanel({
           return;
         }
 
+        const filePaths = askContextPaths
+          .split(/[\n,]+/)
+          .map((path) => path.trim())
+          .filter(Boolean);
+
         await onAsk(selectedChatId, {
           project_id: projectId,
           prompt: content,
+          ...(filePaths.length ? { file_paths: filePaths } : {}),
         });
       } else {
         await onCreateMessage(selectedChatId, {
@@ -111,6 +119,7 @@ export function ChatPanel({
 
       setContent('');
       setModel('');
+      setAskContextPaths('README.md');
     } finally {
       setIsCreatingMessage(false);
     }
@@ -265,9 +274,21 @@ export function ChatPanel({
             </label>
 
             {mode === 'ask' ? (
-              <p style={{ margin: '0 0 0.75rem', color: '#57606a' }}>
-                Ask sends your prompt only for a read-only response. It does not open the file picker path or request a build execution.
-              </p>
+              <>
+                <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
+                  <span>Context files</span>
+                  <textarea
+                    aria-label="Context files"
+                    style={{ ...inputStyle, minHeight: '3.5rem' }}
+                    value={askContextPaths}
+                    onChange={(event) => setAskContextPaths(event.target.value)}
+                    disabled={!selectedChatId || isCreatingMessage}
+                  />
+                </label>
+                <p style={{ margin: '0 0 0.75rem', color: '#57606a' }}>
+                  Ask reads only the relative files listed here, separated by line or comma. It never requests a build execution.
+                </p>
+              </>
             ) : (
               <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
                 <span>Build model (optional)</span>

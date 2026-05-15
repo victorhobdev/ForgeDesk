@@ -1,10 +1,10 @@
 # Usage
 
-## Operator Workflow
+Este documento descreve o uso operacional atual do ForgeDesk.
 
-ForgeDesk is intended for a single local operator managing one or more local repositories through a backend-controlled workflow.
+Para estado real, consulte `docs/CURRENT_STATE.md`. Para contrato futuro de fluxo, consulte `docs/WORKFLOW_CONTRACT.md`.
 
-The practical local flow is:
+## Fluxo Atual
 
 1. Start PostgreSQL, then run `alembic upgrade head`.
 2. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
@@ -20,35 +20,70 @@ In Docker Compose, register both `host_path` and `container_path` with the mount
 
 ## Starting The App
 
-Minimal local startup:
+Resumo operacional:
 
-```bash
-docker compose up db
-python -m pip install -e backend
-pnpm --dir frontend install
-```
+1. Subir a stack local.
+2. Cadastrar um projeto.
+3. Criar ou selecionar um chat.
+4. Usar Ask / Read-only para perguntas rapidas.
+5. Usar Build para execucao SWE-AF `safe_run`.
+6. Acompanhar status em Executions.
+7. Conferir Git status/diff.
+8. Fazer commit, push ou PR somente com confirmacao explicita.
 
-Then in separate terminals:
+## Projetos
 
-```bash
-alembic upgrade head
-```
+Um projeto representa um repositorio local validado pelo backend.
 
-```bash
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+Campos principais:
 
-```bash
-pnpm --dir frontend dev
-```
+- `name`;
+- `host_path`;
+- `container_path`;
+- `repo_url`;
+- `default_branch`;
+- `default_model`;
+- `description`.
 
-If you prefer the repository-managed container stack, `docker compose up` is also supported for local development.
+No Docker Compose, use `/host-projects/...` para `host_path` e `container_path`.
+
+## Chats
+
+Chats agrupam mensagens e execucoes por projeto.
 
 If you use Compose for the full stack, prefer `docker compose up -d --build` so the backend, frontend, and database all start with the current images.
 
 Frontend dependencies are managed with pnpm. Keep `frontend/pnpm-lock.yaml` versioned, and do not commit generated `node_modules/` or `.next/` directories.
 
-## Projects, Chats, And Modes
+O frontend separa:
+
+- selecao/criacao de projeto;
+- selecao/criacao de chat;
+- timeline de mensagens;
+- composicao Ask/Build;
+- painel de execucoes;
+- painel Git.
+
+## Ask / Read-only
+
+Ask e o modo padrao.
+
+Use para:
+
+- perguntar sobre o projeto;
+- pedir explicacao;
+- diagnosticar sem alterar arquivos;
+- obter orientacao rapida.
+
+Garantias atuais:
+
+- nao cria execucao SWE-AF;
+- nao chama `swe-planner.build`;
+- nao executa Git;
+- nao faz commit, push ou PR;
+- salva mensagem do usuario e resposta do assistente.
+
+Estado atual importante:
 
 - A project stores a local repository path that the backend validates before Git actions are allowed.
 - A chat groups operator messages and execution history for that project.
@@ -57,37 +92,73 @@ Frontend dependencies are managed with pnpm. Keep `frontend/pnpm-lock.yaml` vers
 - Build is the explicit execution mode. It keeps using the existing `safe_run` SWE-AF execution flow. It is slower and can modify files.
 - Execution creation for this slice is limited to `safe_run` through backend routes.
 - SWE-AF integration is backend-only. The browser never calls SWE-AF directly.
+- backend aceita `file_paths` opcionais;
+- UI atual envia os arquivos relativos informados no campo simples de contexto;
+- o campo de contexto inicia com `README.md`;
+- se OmniRoute nao estiver configurado, o backend persiste resposta indicando provider ausente com `provider: null`.
 
 The operator flow is intentionally ordered as: project -> chat -> message -> Ask or Build -> status/result -> Git.
 
-The frontend orchestration page lets you:
+## Build / `safe_run`
 
-- select or create projects
-- select or create chats
-- submit Ask messages
-- create and refresh Build executions
-- inspect the latest health and Git data
+Build e o modo explicito para execucao pesada.
 
-## Git Inspection And Actions
+Use quando:
 
-The Git panel loads repository data through backend routes only.
+- a tarefa pode alterar codigo;
+- o usuario quer implementacao/correcao real;
+- SWE-AF deve ser acionado.
 
-- Status inspection corresponds to backend execution of `git status`.
-- Diff inspection corresponds to backend execution of `git diff`.
-- Write actions require explicit confirmation and call backend routes only.
+Comportamento atual:
 
-Important operator expectations:
+- cria mensagem do usuario;
+- cria registro em `executions`;
+- chama SWE-AF via `/api/v1/execute/async/swe-planner.build`;
+- usa `project.container_path` como repo path do executor;
+- persiste status, payload remoto, erro e resumo quando disponiveis.
 
-- The UI does not run `git status`, `git commit`, `git push`, or `gh pr create` directly from the browser.
-- The backend is the only process allowed to perform Git or `gh` subprocess calls for the app.
-- `git push` and `gh pr create` are never automatic side effects of creating a chat, sending a message, or refreshing an execution.
+## Executions
 
-## Authentication And Credentials
+O painel Executions mostra apenas Build.
 
-Git and GitHub authentication still come from your local environment.
+Status persistidos atualmente:
 
-- `git push` succeeds only if the repository remote and your local Git credentials are already configured.
-- `gh pr create` succeeds only if the GitHub CLI is installed and authenticated for the target repository.
-- ForgeDesk does not mint credentials, prompt interactively on your behalf, or auto-trigger those commands.
+- `created`;
+- `submitted`;
+- `queued`;
+- `running`;
+- `completed`;
+- `failed`;
+- `cancelled`;
+- `unknown`.
 
-For the precise route and command behavior, see `docs/GIT_OPERATIONS.md`.
+Ask aparece na timeline de mensagens, nao no painel Executions.
+
+## Git
+
+O painel Git chama rotas backend.
+
+Read-only:
+
+- status;
+- diff.
+
+Write com confirmacao:
+
+- commit;
+- pull rebase;
+- push;
+- PR via `gh pr create`.
+
+Nenhuma acao Git write deve ser automatica por Ask ou Build.
+
+## Modos Planejados
+
+Os modos abaixo estao no contrato/roadmap, mas nao aparecem como endpoints ou estados persistidos no codigo atual:
+
+- PLAN;
+- REVIEW;
+- FIX;
+- FINAL_REPORT padronizado.
+
+Consulte `docs/WORKFLOW_CONTRACT.md`, `docs/RUN_STATE_MODEL.md` e `docs/LOOP_POLICY.md`.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -203,7 +204,7 @@ async def test_git_service_revalidates_repository_presence_before_command(memory
 
     service = GitService()
 
-    with pytest.raises(ValidationError, match=f"host_path is not a Git repository: {repo_path}"):
+    with pytest.raises(ValidationError, match=re.escape(f"host_path is not a Git repository: {repo_path}")):
         await service.get_status(memory_db_session, project.id)
 
 

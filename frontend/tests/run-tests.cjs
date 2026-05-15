@@ -6,39 +6,12 @@ const allTestFiles = [
   'tests/types.test.ts',
   'tests/page.test.tsx',
   'tests/chat-workflow.test.tsx',
+  'tests/execution-git-panel.test.tsx',
   'tests/page-shell.test.tsx',
+  'tests/ask-build-mode-boundary.test.tsx',
+  'tests/project-chat-git-shell-selection.test.tsx',
   'tests/homepage-contracts.test.tsx',
 ];
-
-function ensureTsxAvailable() {
-  const resolveResult = spawnSync(
-    process.execPath,
-    ['-e', "require.resolve('tsx')"],
-    {
-      cwd: process.cwd(),
-      stdio: 'ignore',
-    },
-  );
-
-  if (resolveResult.status === 0) {
-    return;
-  }
-
-  const installResult = spawnSync(
-    'corepack',
-    ['pnpm', 'install', '--frozen-lockfile'],
-    {
-      cwd: process.cwd(),
-      stdio: 'inherit',
-    },
-  );
-
-  if (installResult.status !== 0) {
-    process.exit(installResult.status ?? 1);
-  }
-}
-
-ensureTsxAvailable();
 
 const args = [];
 const selectedTestFiles = [];
