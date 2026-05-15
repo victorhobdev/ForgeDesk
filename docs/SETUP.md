@@ -40,8 +40,24 @@ docker compose up db
 To run the full local stack in containers instead of separate terminals, use:
 
 ```bash
-docker compose up
+docker compose up -d --build
 ```
+
+In Docker Compose, the backend container mounts `C:/Users/Vitinho/Desktop/Projetos` at `/host-projects`. Register projects in the UI with the mounted container path, not the Windows path:
+
+```text
+host_path=/host-projects/NOME_DO_PROJETO
+container_path=/host-projects/NOME_DO_PROJETO
+```
+
+For example, the Windows repository `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk` is registered as:
+
+```text
+host_path=/host-projects/ForgeDesk
+container_path=/host-projects/ForgeDesk
+```
+
+Direct Windows paths only work when the backend is running outside Docker.
 
 If you already run PostgreSQL locally, point `DATABASE_URL` at that instance instead.
 
@@ -59,7 +75,7 @@ Run the schema migration from `backend/`:
 alembic upgrade head
 ```
 
-This slice is PostgreSQL-only. `alembic upgrade head` is the expected schema setup path.
+This slice is PostgreSQL-only. `alembic upgrade head` is the expected schema setup path. In Docker Compose, the backend command runs this automatically before starting Uvicorn, so a fresh database does not break `/projects`.
 
 ## Backend Runtime
 
@@ -75,6 +91,12 @@ The backend owns:
 - SWE-AF health and execution calls
 - project path validation
 - all Git and `gh` subprocess execution
+
+When running in Docker Compose, the backend reaches host SWE-AF services through:
+
+- `SWE_AF_BASE_URL=http://host.docker.internal:8080`
+- `SWE_PLANNER_HEALTH_URL=http://host.docker.internal:8003/health`
+- `SWE_FAST_HEALTH_URL=http://host.docker.internal:8004/health`
 
 ## Frontend Runtime
 

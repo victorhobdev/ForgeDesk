@@ -27,7 +27,24 @@ The current runnable slice supports:
 
 ## Quick Start
 
-1. Start PostgreSQL with `docker compose up db` or `docker compose up`.
+For the full local Docker workflow, run:
+
+```bash
+docker compose up -d --build
+```
+
+The Compose backend runs database migrations before starting FastAPI.
+
+When registering a project through the UI while using Docker Compose, use the container-mounted path:
+
+- `host_path`: `/host-projects/NOME_DO_PROJETO`
+- `container_path`: `/host-projects/NOME_DO_PROJETO`
+
+The Windows path, such as `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk`, only works when the backend is running directly on Windows outside Docker.
+
+For split local development outside Docker:
+
+1. Start PostgreSQL with `docker compose up db`.
 2. Install backend dependencies with `python -m pip install -e backend`.
 3. Install frontend dependencies with `pnpm --dir frontend install`.
 4. Run database migrations with `alembic upgrade head` from `backend/`.

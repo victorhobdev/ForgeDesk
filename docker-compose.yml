@@ -9,32 +9,46 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-forgedesk} -d ${POSTGRES_DB:-forgedesk}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   backend:
-    image: python:3.12-slim
+    build:
+      context: ./backend
     working_dir: /workspace/backend
-    command: sh -c "pip install -e . && uvicorn app.main:app --host 0.0.0.0 --port ${BACKEND_PORT:-8000}"
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${BACKEND_PORT:-8000}"
     environment:
       BACKEND_CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-3000}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-forgedesk}:${POSTGRES_PASSWORD:-forgedesk}@db:5432/${POSTGRES_DB:-forgedesk}
+      SWE_AF_BASE_URL: http://host.docker.internal:8080
+      SWE_PLANNER_HEALTH_URL: http://host.docker.internal:8003/health
+      SWE_FAST_HEALTH_URL: http://host.docker.internal:8004/health
     ports:
       - "${BACKEND_PORT:-8000}:${BACKEND_PORT:-8000}"
     volumes:
       - ./backend:/workspace/backend
+      - C:/Users/Vitinho/Desktop/Projetos:/host-projects
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   frontend:
-    image: pnpm/pnpm:10.29.2
+    image: node:22-alpine
     working_dir: /workspace/frontend
-    command: sh -c "pnpm install && pnpm dev"
+    command: sh -c "corepack enable && corepack prepare pnpm@10.29.2 --activate && pnpm config set store-dir /tmp/pnpm-store && CI=true pnpm install --frozen-lockfile && pnpm dev --hostname 0.0.0.0"
     environment:
       NEXT_PUBLIC_API_BASE_URL: http://localhost:${BACKEND_PORT:-8000}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     volumes:
       - ./frontend:/workspace/frontend
+      - frontend-node-modules:/workspace/frontend/node_modules
     depends_on:
       - backend
 
 volumes:
   postgres-data:
+  frontend-node-modules:
