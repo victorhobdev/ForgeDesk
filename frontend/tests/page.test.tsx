@@ -241,8 +241,8 @@ async function setupPage(fixtures: Fixtures = {}) {
     return {
       user_message: createMessageFixture('message-2', chatId, input.prompt),
       assistant_message: createMessageFixture('message-3', chatId, 'Suggestion', 'assistant'),
-      model: input.model ?? 'cx/gpt-5.4',
-      file_paths: input.file_paths ?? ['README.md'],
+      provider: 'omniroute',
+      used_context_files: input.file_paths ?? ['README.md'],
     };
   });
   mock.method(apiClient, 'listChatExecutions', async (chatId: string) => {

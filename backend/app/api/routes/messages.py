@@ -81,6 +81,6 @@ async def ask_chat(
     return AskResponse(
         user_message=MessageResponse.model_validate(result.user_message, from_attributes=True),
         assistant_message=MessageResponse.model_validate(result.assistant_message, from_attributes=True),
-        model=result.model,
-        file_paths=result.file_paths,
+        provider=result.provider,
+        used_context_files=result.used_context_files,
     )

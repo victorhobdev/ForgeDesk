@@ -148,6 +148,8 @@ export async function ask(chatId: string, input: CreateAskInput): Promise<AskRes
   });
 }
 
+export const createAsk = ask;
+
 export async function listChatExecutions(chatId: string): Promise<Execution[]> {
   return requestJson<Execution[]>(`/chats/${chatId}/executions`);
 }
@@ -216,6 +218,7 @@ export const apiClient = {
   listMessages,
   createMessage,
   ask,
+  createAsk,
   listChatExecutions,
   createExecution,
   getExecution,

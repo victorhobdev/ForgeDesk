@@ -15,5 +15,5 @@ class AskRequest(BaseModel):
 class AskResponse(BaseModel):
     user_message: MessageResponse
     assistant_message: MessageResponse
-    model: str
-    file_paths: list[str]
+    provider: str | None
+    used_context_files: list[str]

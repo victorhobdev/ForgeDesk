@@ -24,8 +24,8 @@ DEFAULT_ASK_FILES = ("README.md",)
 class AskResult:
     user_message: Message
     assistant_message: Message
-    model: str
-    file_paths: list[str]
+    provider: str | None
+    used_context_files: list[str]
 
 
 @dataclass(frozen=True)
@@ -69,8 +69,8 @@ class AskService:
         return AskResult(
             user_message=user_message,
             assistant_message=assistant_message,
-            model=model,
-            file_paths=[item.relative_path for item in file_contexts],
+            provider="omniroute",
+            used_context_files=[item.relative_path for item in file_contexts],
         )
 
     async def _get_chat(self, session: AsyncSession, chat_id: UUID) -> Chat:
