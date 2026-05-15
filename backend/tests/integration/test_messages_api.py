@@ -6,11 +6,13 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
 
 from app.api.deps import get_session
 from app.core.config import get_settings
 from app.main import app
+from app.models.execution import Execution
 from app.models.message import Message
 
 
@@ -195,8 +197,8 @@ async def test_ask_persists_user_and_assistant_messages(
 
     assert response.status_code == 201
     payload = response.json()
-    assert payload["model"] == "cx/gpt-5.4"
-    assert payload["file_paths"] == ["README.md"]
+    assert payload["provider"] == "omniroute"
+    assert payload["used_context_files"] == ["README.md"]
     assert payload["user_message"]["role"] == "user"
     assert payload["assistant_message"]["role"] == "assistant"
     assert payload["assistant_message"]["content"] == "Add a small installation note."
@@ -208,7 +210,7 @@ async def test_ask_persists_user_and_assistant_messages(
 
 
 @pytest.mark.asyncio
-async def test_ask_returns_clear_502_when_provider_is_not_configured(
+async def test_ask_returns_provider_and_used_context_files_for_prompt_only_requests(
     api_client: AsyncClient,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -216,17 +218,90 @@ async def test_ask_returns_clear_502_when_provider_is_not_configured(
     monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
     project, chat = await _create_project_and_chat(api_client, tmp_path)
 
+    async def fake_provider(*args, **kwargs) -> str:
+        return "Prompt-only answer."
+
+    monkeypatch.setattr("app.services.ask_service.AskService._call_ask_provider", fake_provider)
+
     response = await api_client.post(
         f"/chats/{chat['id']}/ask",
         json={
             "project_id": project["id"],
-            "prompt": "Read README.md.",
-            "file_paths": ["README.md"],
+            "prompt": "Answer without files.",
         },
     )
 
-    assert response.status_code == 502
-    assert response.json() == {
-        "code": "external_service_error",
-        "detail": "Ask / Read-only requires OMNIROUTE_BASE_URL and OMNIROUTE_API_KEY to be configured.",
-    }
+    assert response.status_code == 201
+    assert response.json()["provider"] == "omniroute"
+    assert response.json()["used_context_files"] == []
+
+
+@pytest.mark.asyncio
+async def test_post_message_build_path_still_creates_safe_run_execution(
+    api_client: AsyncClient,
+    memory_db_session,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALLOWED_PROJECTS_ROOT", str(tmp_path))
+    project, chat = await _create_project_and_chat(api_client, tmp_path)
+    create_execution_calls: list[dict[str, object]] = []
+
+    class FakeExecutionService:
+        async def create_execution(self, session, *, chat_id, project_id, mode, goal, model):
+            create_execution_calls.append(
+                {
+                    "chat_id": chat_id,
+                    "project_id": project_id,
+                    "mode": mode.value,
+                    "goal": goal,
+                    "model": model,
+                }
+            )
+            execution = Execution(
+                chat_id=chat_id,
+                project_id=project_id,
+                swe_execution_id="remote-1",
+                mode=mode.value,
+                goal=goal,
+                status="created",
+                model=model or "cx/gpt-5.4",
+                config_json={"runtime": "safe_run"},
+                remote_payload_json={"id": "remote-1"},
+                remote_status_json=None,
+                started_at=None,
+                finished_at=None,
+                final_summary=None,
+                error_message=None,
+            )
+            session.add(execution)
+            await session.commit()
+            await session.refresh(execution)
+            return execution
+
+    monkeypatch.setattr("app.api.routes.messages.get_execution_service", lambda: FakeExecutionService())
+
+    response = await api_client.post(
+        f"/chats/{chat['id']}/messages",
+        json={
+            "role": "user",
+            "content": "Build this.",
+            "create_execution": True,
+            "execution": {"mode": "safe_run", "model": "omniroute/cx/gpt-5.4"},
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["execution"]["mode"] == "safe_run"
+    assert response.json()["execution"]["swe_execution_id"] == "remote-1"
+    assert create_execution_calls == [
+        {
+            "chat_id": UUID(chat["id"]),
+            "project_id": UUID(project["id"]),
+            "mode": "safe_run",
+            "goal": "Build this.",
+            "model": "omniroute/cx/gpt-5.4",
+        }
+    ]
+    executions = (await memory_db_session.execute(select(Execution).where(Execution.chat_id == UUID(chat["id"]))))
+    assert len(executions.scalars().all()) == 1
