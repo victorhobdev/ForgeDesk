@@ -55,6 +55,8 @@ For split local development outside Docker:
 
 - Database migrations: `alembic upgrade head`
 - Backend server: `uvicorn app.main:app --host 127.0.0.1 --port 8000`
+- Backend test dependencies: `python -m pip install -e 'backend[dev]'`
+- Backend tests: `pytest backend/tests`
 - Frontend install: `pnpm --dir frontend install`
 - Frontend dev server: `pnpm --dir frontend dev`
 - Frontend tests: `pnpm --dir frontend test -- --runInBand`
