@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import type { Chat, ChatRunMode, CreateAskInput, CreateChatInput, CreateMessageInput, Message } from '@/lib/types';
 
 export interface ChatPanelProps {
   projectId: string | null;
+  projectName?: string | null;
   chats: Chat[];
   selectedChatId: string | null;
+  selectedChatTitle?: string | null;
   messages: Message[];
   isLoadingChats: boolean;
   isLoadingMessages: boolean;
@@ -34,8 +36,10 @@ const inputStyle = {
 
 export function ChatPanel({
   projectId,
+  projectName,
   chats,
   selectedChatId,
+  selectedChatTitle,
   messages,
   isLoadingChats,
   isLoadingMessages,
@@ -51,9 +55,14 @@ export function ChatPanel({
   const [content, setContent] = useState('');
   const [model, setModel] = useState('');
   const [mode, setMode] = useState<ChatRunMode>('ask');
-  const [filePaths, setFilePaths] = useState('README.md');
   const [isCreatingChat, setIsCreatingChat] = useState(false);
   const [isCreatingMessage, setIsCreatingMessage] = useState(false);
+
+  useEffect(() => {
+    setMode('ask');
+    setContent('');
+    setModel('');
+  }, [selectedChatId]);
 
   async function handleCreateChat(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,16 +92,9 @@ export function ChatPanel({
           return;
         }
 
-        const requestedFiles = filePaths
-          .split(',')
-          .map((path) => path.trim())
-          .filter(Boolean);
-
         await onAsk(selectedChatId, {
           project_id: projectId,
           prompt: content,
-          file_paths: requestedFiles.length > 0 ? requestedFiles : null,
-          model: model || null,
         });
       } else {
         await onCreateMessage(selectedChatId, {
@@ -133,6 +135,15 @@ export function ChatPanel({
 
       {showChatManagement ? (
         <>
+          <div style={{ marginTop: '1rem', padding: '0.75rem', borderRadius: '10px', border: '1px solid #d8dee4', background: '#f6f8fa' }}>
+            <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Step 2: choose the active chat</strong>
+            <p style={{ margin: 0, color: '#57606a' }}>
+              {projectId
+                ? `Project context: ${projectName ?? 'selected project'}. Create or select one chat before moving to message composition.`
+                : 'Select a project first, then create or choose a chat for this workflow.'}
+            </p>
+          </div>
+
           <form onSubmit={handleCreateChat} style={{ marginTop: '1rem' }}>
             <label style={{ display: 'grid', gap: '0.25rem' }}>
               <span>Chat title</span>
@@ -172,13 +183,23 @@ export function ChatPanel({
                 </li>
               ))}
             </ul>
-            {!isLoadingChats && chats.length === 0 ? <p>No chats yet.</p> : null}
+            {!isLoadingChats && chats.length === 0 ? <p>No chats yet. Create one to unlock the Ask/Build composer.</p> : null}
           </div>
         </>
       ) : null}
 
       {showConversation ? (
         <div style={{ marginTop: '1rem' }}>
+          <div style={{ marginBottom: '1rem', padding: '0.75rem', borderRadius: '10px', border: '1px solid #d8dee4', background: '#f6f8fa' }}>
+            <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Step 3: write the next message</strong>
+            <p style={{ margin: '0 0 0.35rem', color: '#57606a' }}>
+              Active project: <strong>{projectName ?? 'No project selected'}</strong>
+            </p>
+            <p style={{ margin: 0, color: '#57606a' }}>
+              Active chat: <strong>{selectedChatTitle ?? 'No chat selected'}</strong>
+            </p>
+          </div>
+
           <h3 style={{ marginTop: 0 }}>Messages</h3>
           {isLoadingMessages ? <p>Loading messages...</p> : null}
           <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 1rem', display: 'grid', gap: '0.5rem' }}>
@@ -190,9 +211,15 @@ export function ChatPanel({
             ))}
           </ul>
 
+          {!isLoadingMessages && selectedChatId && messages.length === 0 ? (
+            <p>No messages yet. Step 3 starts here: write the first Ask or Build request for this chat.</p>
+          ) : null}
+
+          {!selectedChatId ? <p>No chat selected. Complete Step 2 before composing a message.</p> : null}
+
           <form onSubmit={handleCreateMessage}>
             <fieldset style={{ border: '1px solid #d0d7de', borderRadius: '8px', padding: '0.75rem', margin: '0 0 0.75rem' }}>
-              <legend>Mode</legend>
+              <legend>Step 4: Ask or Build</legend>
               <label style={{ display: 'grid', gap: '0.15rem', marginBottom: '0.5rem' }}>
                 <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                   <input
@@ -205,7 +232,7 @@ export function ChatPanel({
                   />
                   <strong>Ask / Read-only</strong>
                 </span>
-                <span style={{ color: '#57606a' }}>Fast, reads selected files only, never starts a SWE-AF execution.</span>
+                <span style={{ color: '#57606a' }}>Default mode. Read-only guidance only, never mutates files, and never starts a SWE-AF execution.</span>
               </label>
               <label style={{ display: 'grid', gap: '0.15rem' }}>
                 <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -219,7 +246,7 @@ export function ChatPanel({
                   />
                   <strong>Build</strong>
                 </span>
-                <span style={{ color: '#57606a' }}>Slow SWE-AF workflow that can modify files and create execution records.</span>
+                <span style={{ color: '#57606a' }}>Explicit SWE-AF <code>safe_run</code> workflow that can change files and creates an execution record.</span>
               </label>
             </fieldset>
 
@@ -235,26 +262,20 @@ export function ChatPanel({
             </label>
 
             {mode === 'ask' ? (
+              <p style={{ margin: '0 0 0.75rem', color: '#57606a' }}>
+                Ask sends your prompt only for a read-only response. It does not open the file picker path or request a build execution.
+              </p>
+            ) : (
               <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
-                <span>Files to read</span>
+                <span>Build model (optional)</span>
                 <input
                   style={inputStyle}
-                  value={filePaths}
-                  onChange={(event) => setFilePaths(event.target.value)}
+                  value={model}
+                  onChange={(event) => setModel(event.target.value)}
                   disabled={!selectedChatId || isCreatingMessage}
                 />
               </label>
-            ) : null}
-
-            <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
-              <span>{mode === 'ask' ? 'Ask model (optional)' : 'Build model (optional)'}</span>
-              <input
-                style={inputStyle}
-                value={model}
-                onChange={(event) => setModel(event.target.value)}
-                disabled={!selectedChatId || isCreatingMessage}
-              />
-            </label>
+            )}
 
             <button type="submit" disabled={!selectedChatId || isCreatingMessage || (mode === 'ask' && !projectId)}>
               {isCreatingMessage ? 'Sending...' : mode === 'ask' ? 'Ask' : 'Start Build'}

@@ -384,8 +384,6 @@ test('asks by default without creating a SWE-AF execution', async () => {
     input: {
       project_id: 'project-1',
       prompt: 'Read README.md',
-      file_paths: ['README.md'],
-      model: null,
     },
   });
   assert.ok(view.getByText('Suggestion'));

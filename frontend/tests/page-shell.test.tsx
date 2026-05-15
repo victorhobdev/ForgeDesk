@@ -230,6 +230,9 @@ test('renders workflow copy and active context surfaces', async () => {
   assert.ok(view.getByRole('heading', { name: '1. Projects' }));
   assert.ok(view.getByRole('heading', { name: '2. Chats' }));
   assert.ok(view.getByRole('heading', { name: '3. Ask or Build' }));
+  assert.ok(view.getByText('Step 2: choose the active chat'));
+  assert.ok(view.getByText('Step 3: write the next message'));
+  assert.ok(view.getByText('Step 4: Ask or Build'));
   assert.ok(view.getByRole('heading', { name: 'Write a message' }));
   assert.ok(view.getAllByText('Executions').length >= 1);
   assert.ok(view.getAllByText('Git').length >= 1);
@@ -278,8 +281,8 @@ test('keeps chat, execution, and git action errors independently visible', async
 
   await user.clear(view.getByLabelText('Message'));
   await user.type(view.getByLabelText('Message'), 'Please build this change');
-  await user.click(view.getByLabelText(/Create execution in `safe_run` mode/i));
-  await user.click(view.getByRole('button', { name: 'Send message' }));
+  await user.click(view.getByRole('radio', { name: 'Build' }));
+  await user.click(view.getByRole('button', { name: 'Start Build' }));
 
   await waitFor(() => {
     assert.ok(view.getByText('Chat action failed.'));

@@ -5,6 +5,7 @@ const allTestFiles = [
   'tests/api-contracts.test.ts',
   'tests/types.test.ts',
   'tests/page.test.tsx',
+  'tests/chat-workflow.test.tsx',
   'tests/page-shell.test.tsx',
   'tests/homepage-contracts.test.tsx',
 ];

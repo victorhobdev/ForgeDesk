@@ -83,6 +83,25 @@ export function ProjectPanel({
         {isLoading ? <span>Loading projects...</span> : null}
       </div>
 
+      <div
+        style={{
+          marginTop: '1rem',
+          padding: '0.75rem',
+          borderRadius: '10px',
+          border: '1px solid #d8dee4',
+          background: '#f6f8fa',
+          color: '#24292f',
+        }}
+      >
+        <strong style={{ display: 'block', marginBottom: '0.35rem' }}>Compose-safe registration</strong>
+        <p style={{ margin: '0 0 0.35rem' }}>
+          When the backend runs in Docker Compose, register repositories with host-mounted Linux-style paths such as <code>/host-projects/ForgeDesk</code> so the container can reach the repo.
+        </p>
+        <p style={{ margin: 0, color: '#57606a' }}>
+          Avoid direct Windows paths like <code>C:\Users\you\ForgeDesk</code> for Compose-backed runs because the backend container cannot resolve them as mounted workspace paths.
+        </p>
+      </div>
+
       {error ? <p role="alert">{error}</p> : null}
 
       <form onSubmit={handleSubmit} style={{ marginTop: '1rem' }}>
@@ -132,7 +151,7 @@ export function ProjectPanel({
         ))}
       </ul>
 
-      {!isLoading && projects.length === 0 ? <p>No projects yet.</p> : null}
+      {!isLoading && projects.length === 0 ? <p>No projects yet. Register a Compose-safe repository path to begin the workflow.</p> : null}
     </section>
   );
 }
