@@ -561,6 +561,19 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 .context-chip__icon { font-size: 10px; }
 
+.context-chip__remove {
+  border: 0;
+  background: transparent;
+  color: #6e7681;
+  cursor: pointer;
+  padding: 0 0 0 3px;
+  line-height: 1;
+}
+
+.context-chip__remove:hover {
+  color: #c8ccd4;
+}
+
 .composer__submit {
   padding: 6px 18px;
   border-radius: 6px;

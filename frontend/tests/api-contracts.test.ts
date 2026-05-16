@@ -67,7 +67,7 @@ test('ask response contract supports provider-present typing and ask mode union'
   const response: AskResponse = await createAsk('chat-1', askInput);
 
   assert.equal(runMode, 'ask');
-  assert.equal(calls[0]?.input, 'http://localhost:8000/chats/chat-1/ask');
+  assert.equal(calls[0]?.input, '/backend-api/chats/chat-1/ask');
   assert.equal(calls[0]?.init?.method, 'POST');
   assert.equal(calls[0]?.init?.body, JSON.stringify(askInput));
   assert.equal(response.provider, 'omniroute');
@@ -104,7 +104,7 @@ test('ask response contract supports provider-null prompt-only responses', async
     prompt: 'Can you answer without context files?',
   });
 
-  assert.equal(calls[0]?.input, 'http://localhost:8000/chats/chat-2/ask');
+  assert.equal(calls[0]?.input, '/backend-api/chats/chat-2/ask');
   assert.equal(response.provider, null);
   assert.deepEqual(response.used_context_files, []);
   assert.equal(response.assistant_message.content, 'Ask provider is not configured.');
@@ -138,6 +138,6 @@ test('build message route and typing remain unchanged', async () => {
   await createMessage('chat-3', messageInput);
 
   assert.equal(buildMode, 'build');
-  assert.equal(calls[0]?.input, 'http://localhost:8000/chats/chat-3/messages');
+  assert.equal(calls[0]?.input, '/backend-api/chats/chat-3/messages');
   assert.equal(calls[0]?.init?.body, JSON.stringify(messageInput));
 });

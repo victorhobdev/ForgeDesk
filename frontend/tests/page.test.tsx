@@ -242,7 +242,7 @@ async function setupPage(fixtures: Fixtures = {}) {
       user_message: createMessageFixture('message-2', chatId, input.prompt),
       assistant_message: createMessageFixture('message-3', chatId, 'Suggestion', 'assistant'),
       provider: 'omniroute',
-      used_context_files: input.file_paths ?? ['README.md'],
+      used_context_files: input.file_paths ?? [],
     };
   });
   mock.method(apiClient, 'listChatExecutions', async (chatId: string) => {
@@ -309,6 +309,7 @@ test('creates project', async () => {
     projects: [[createProject('project-1', 'Alpha')], [createProject('project-1', 'Alpha'), createProject('project-2', 'Beta')]],
   });
 
+  await user.click(view.getByRole('button', { name: 'Add project' }));
   await user.type(view.getByLabelText('Project name'), 'Beta');
   await user.type(view.getByLabelText('Host path'), '/repos/beta');
   await user.type(view.getByLabelText('Container path'), '/workspace/beta');
@@ -333,6 +334,7 @@ test('creates chat', async () => {
     chats: [[createChatFixture('chat-1', 'project-1', 'General')], [createChatFixture('chat-1', 'project-1', 'General'), createChatFixture('chat-2', 'project-1', 'Planning')]],
   });
 
+  await user.click(view.getByRole('button', { name: 'Add chat' }));
   await user.type(view.getByLabelText('Chat title'), 'Planning');
   await user.click(view.getByRole('button', { name: 'Create chat' }));
 
@@ -383,7 +385,6 @@ test('asks by default without creating a SWE-AF execution', async () => {
     input: {
       project_id: 'project-1',
       prompt: 'Read README.md',
-      file_paths: ['README.md'],
     },
   });
   assert.ok(view.getByText('Suggestion'));
@@ -463,6 +464,7 @@ test('loads git status and diff', async () => {
     assert.equal(calls.getGitDiff.length >= 1, true);
   });
 
+  await user.click(view.getByRole('button', { name: 'View Diff' }));
   assert.ok(view.getByText('+hello'));
 
   await user.click(view.getByRole('button', { name: /Refresh Git/i }));
@@ -479,6 +481,7 @@ test('requires confirmation for git write actions', async () => {
     gitDiffs: [createGitDiff('1 file changed', '+a'), createGitDiff('1 file changed', '+b'), createGitDiff('1 file changed', '+c'), createGitDiff('1 file changed', '+d'), createGitDiff('1 file changed', '+e')],
   });
 
+  await user.click(view.getByRole('button', { name: 'Commit' }));
   await user.type(view.getByLabelText('Commit message'), 'Ship it');
   assert.equal(view.getByRole('button', { name: 'Run commit' }).hasAttribute('disabled'), true);
 
@@ -489,6 +492,7 @@ test('requires confirmation for git write actions', async () => {
   });
   assert.equal(calls.commitGit[0]?.input.confirm, true);
 
+  await user.click(view.getByRole('button', { name: 'Pull' }));
   assert.equal(view.getByRole('button', { name: 'Run pull --rebase' }).hasAttribute('disabled'), true);
   await user.click(view.getByText('I confirm this will run git pull --rebase').closest('label')!.querySelector('input[type="checkbox"]') as HTMLInputElement);
   await user.click(view.getByRole('button', { name: 'Run pull --rebase' }));
@@ -497,6 +501,7 @@ test('requires confirmation for git write actions', async () => {
   });
   assert.equal(calls.pullRebaseGit[0]?.input.confirm, true);
 
+  await user.click(view.getByRole('button', { name: 'Push' }));
   assert.equal(view.getByRole('button', { name: 'Run push' }).hasAttribute('disabled'), true);
   await user.click(view.getByText('I confirm this will run git push').closest('label')!.querySelector('input[type="checkbox"]') as HTMLInputElement);
   await user.click(view.getByRole('button', { name: 'Run push' }));
@@ -505,6 +510,7 @@ test('requires confirmation for git write actions', async () => {
   });
   assert.equal(calls.pushGit[0]?.input.confirm, true);
 
+  await user.click(view.getByRole('button', { name: 'PR' }));
   await user.type(view.getByLabelText('PR title'), 'Open PR');
   await user.type(view.getByLabelText('PR body'), 'Body text');
   assert.equal(view.getByRole('button', { name: 'Run PR create' }).hasAttribute('disabled'), true);

@@ -19,7 +19,7 @@ export function ProjectPanel({
   onSelectProject,
   onCreateProject,
 }: ProjectPanelProps) {
-  const [showForm, setShowForm] = useState(true);
+  const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
   const [hostPath, setHostPath] = useState('');
   const [containerPath, setContainerPath] = useState('');

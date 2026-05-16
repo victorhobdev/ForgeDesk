@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
@@ -153,8 +154,17 @@ class AskService:
         if not base_url or not api_key:
             return AskProviderResult(answer="Ask provider is not configured.", provider=None)
 
-        answer = await self._call_ask_provider(model=model, prompt=prompt, file_contexts=file_contexts)
+        normalized_model = self._validate_ask_model(model)
+        answer = await self._call_ask_provider(model=normalized_model, prompt=prompt, file_contexts=file_contexts)
         return AskProviderResult(answer=answer, provider="omniroute")
+
+    def _validate_ask_model(self, model: str) -> str:
+        normalized_model = model.strip()
+        if not normalized_model:
+            raise ValidationError("Ask model must be configured.")
+        if any(character.isspace() for character in normalized_model):
+            raise ValidationError("Ask model must not contain whitespace.")
+        return normalized_model
 
     async def _call_ask_provider(self, *, model: str, prompt: str, file_contexts: list[ReadFileContext]) -> str:
         base_url = (self.settings.omniroute_base_url or "").rstrip("/")
@@ -190,17 +200,120 @@ class AskService:
                     headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                     json=payload,
                 )
-                response.raise_for_status()
+                if response.status_code >= 400:
+                    raise ExternalServiceError(f"Ask provider request failed: {self._response_diagnostics(response)}")
         except httpx.HTTPError as exc:
             raise ExternalServiceError(f"Ask provider request failed: {exc}") from exc
 
+        return self._extract_provider_answer(response)
+
+    def _extract_provider_answer(self, response: httpx.Response) -> str:
+        content_type = response.headers.get("content-type", "")
+        if "text/event-stream" in content_type.lower():
+            content = self._extract_event_stream_content(response.text)
+        else:
+            content = self._extract_json_content(response)
+
+        if not content.strip():
+            raise ExternalServiceError(f"Ask provider returned an empty response. {self._response_diagnostics(response)}")
+        return content
+
+    def _extract_json_content(self, response: httpx.Response) -> str:
         try:
             response_payload = response.json()
+        except ValueError as exc:
+            raise ExternalServiceError(f"Ask provider returned invalid JSON. {self._response_diagnostics(response)}") from exc
+
+        provider_error = self._provider_error_detail(response_payload)
+        if provider_error:
+            raise ExternalServiceError(f"Ask provider returned an error: {provider_error}. {self._response_diagnostics(response)}")
+
+        try:
             first_choice = response_payload.get("choices", [])[0]
             content = first_choice.get("message", {}).get("content")
-        except (IndexError, ValueError, AttributeError) as exc:
-            raise ExternalServiceError("Ask provider returned an invalid response.") from exc
+        except (IndexError, AttributeError) as exc:
+            raise ExternalServiceError(f"Ask provider returned an invalid response. {self._response_diagnostics(response)}") from exc
 
-        if not isinstance(content, str) or not content.strip():
-            raise ExternalServiceError("Ask provider returned an empty response.")
+        if not isinstance(content, str):
+            raise ExternalServiceError(f"Ask provider returned an invalid response. {self._response_diagnostics(response)}")
         return content
+
+    def _extract_event_stream_content(self, body: str) -> str:
+        content_parts: list[str] = []
+        for line in body.splitlines():
+            line = line.strip()
+            if not line.startswith("data:"):
+                continue
+
+            event_payload = line.removeprefix("data:").strip()
+            if not event_payload or event_payload == "[DONE]":
+                continue
+
+            try:
+                chunk = json.loads(event_payload)
+            except json.JSONDecodeError as exc:
+                raise ExternalServiceError("Ask provider returned an invalid event stream response.") from exc
+
+            provider_error = self._provider_error_detail(chunk)
+            if provider_error:
+                raise ExternalServiceError(f"Ask provider returned an error: {provider_error}.")
+
+            try:
+                first_choice = chunk.get("choices", [])[0]
+            except (IndexError, AttributeError) as exc:
+                raise ExternalServiceError("Ask provider returned an invalid event stream response.") from exc
+
+            delta = first_choice.get("delta", {})
+            if isinstance(delta, dict) and isinstance(delta.get("content"), str):
+                content_parts.append(delta["content"])
+                continue
+
+            message = first_choice.get("message", {})
+            if isinstance(message, dict) and isinstance(message.get("content"), str):
+                content_parts.append(message["content"])
+
+        return "".join(content_parts)
+
+    def _provider_error_detail(self, payload: object) -> str | None:
+        if not isinstance(payload, dict):
+            return None
+
+        error = payload.get("error")
+        if isinstance(error, str):
+            return error
+        if isinstance(error, dict):
+            message = error.get("message") or error.get("detail") or error.get("code")
+            if isinstance(message, str) and message.strip():
+                return message.strip()
+            return self._sanitize_body_preview(json.dumps(error, ensure_ascii=True))
+
+        detail = payload.get("detail")
+        if isinstance(detail, str) and detail.strip():
+            return detail.strip()
+
+        return None
+
+    def _response_diagnostics(self, response: httpx.Response) -> str:
+        content_type = response.headers.get("content-type", "")
+        details = [
+            f"status={response.status_code}",
+            f"content_type={content_type or 'unknown'}",
+        ]
+
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+
+        if isinstance(payload, dict):
+            details.append(f"json_keys={','.join(payload.keys()) or 'none'}")
+        else:
+            details.append("json_keys=unavailable")
+
+        details.append(f"body_preview={self._sanitize_body_preview(response.text)}")
+        return "; ".join(details)
+
+    def _sanitize_body_preview(self, value: str) -> str:
+        api_key = self.settings.omniroute_api_key or ""
+        sanitized = value.replace(api_key, "[REDACTED]") if api_key else value
+        return sanitized.replace("\n", " ")[:500]

@@ -123,7 +123,7 @@ test.afterEach(() => {
   document.body.innerHTML = '';
 });
 
-test('project panel shows Compose-safe registration guidance', () => {
+test('project panel shows Compose-safe registration guidance', async () => {
   const view = render(
     React.createElement(ProjectPanel, {
       projects: [],
@@ -137,7 +137,9 @@ test('project panel shows Compose-safe registration guidance', () => {
 
   /* In the refactored compact panel, the empty state says 'No projects yet.' */
   assert.ok(view.getByText('No projects yet.'));
-  /* The create form is visible with proper inputs */
+  assert.equal(view.queryByLabelText('Project name'), null);
+  await userEvent.click(view.getByRole('button', { name: 'Add project' }));
+  /* The create form is revealed through the compact add control. */
   assert.ok(view.getByLabelText('Project name'));
   assert.ok(view.getByLabelText('Host path'));
   assert.ok(view.getByLabelText('Container path'));
@@ -217,10 +219,58 @@ test('chat panel defaults to Ask and resets draft state when selected chat chang
     input: {
       project_id: 'project-1',
       prompt: 'What should we do next?',
-      file_paths: ['README.md'],
     },
   });
   assert.equal(createMessageCalls.length, 0);
+});
+
+test('chat panel lets Ask context files be added and removed', async () => {
+  const askCalls: Array<{ chatId: string; input: CreateAskInput }> = [];
+  const user = userEvent.setup({ document: dom.window.document });
+
+  const view = render(
+    React.createElement(ChatPanel, {
+      projectId: 'project-1',
+      projectName: 'Alpha',
+      chats: [createChat('chat-1', 'project-1', 'General')],
+      selectedChatId: 'chat-1',
+      selectedChatTitle: 'General',
+      messages: [],
+      isLoadingChats: false,
+      isLoadingMessages: false,
+      error: null,
+      onSelectChat: () => undefined,
+      onCreateChat: async () => undefined,
+      onCreateMessage: async () => undefined,
+      onAsk: async (chatId: string, input: CreateAskInput): Promise<AskResponse> => {
+        askCalls.push({ chatId, input });
+        return {
+          user_message: createMessage('message-user', chatId, input.prompt),
+          assistant_message: createMessage('message-assistant', chatId, 'Read-only answer', 'assistant'),
+          provider: null,
+          used_context_files: input.file_paths ?? [],
+        };
+      },
+      showChatManagement: false,
+      showConversation: true,
+    }),
+  );
+
+  assert.equal(view.queryByText('README.md'), null);
+
+  await user.type(view.getByLabelText('Context files'), 'README.md{enter}');
+  assert.ok(view.getByText('README.md'));
+  await user.click(view.getByRole('button', { name: 'Remove context file README.md' }));
+  assert.equal(view.queryByText('README.md'), null);
+
+  await user.type(view.getByLabelText('Context files'), 'docs/WORKFLOW_CONTRACT.md{enter}');
+  await user.type(view.getByLabelText('Message'), 'Use explicit context');
+  await user.click(view.getByRole('button', { name: 'Ask' }));
+
+  await waitFor(() => {
+    assert.equal(askCalls.length, 1);
+  });
+  assert.deepEqual(askCalls[0]?.input.file_paths, ['docs/WORKFLOW_CONTRACT.md']);
 });
 
 test('homepage ask flow stays read-only and does not reload executions', async () => {
@@ -296,7 +346,6 @@ test('homepage ask flow stays read-only and does not reload executions', async (
     input: {
       project_id: 'project-1',
       prompt: 'Can you explain the repo layout?',
-      file_paths: ['README.md'],
     },
   });
   assert.equal(createMessageCalls.length, 0);

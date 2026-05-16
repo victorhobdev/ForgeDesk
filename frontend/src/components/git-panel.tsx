@@ -38,6 +38,7 @@ export function GitPanel({
   onCreatePullRequest,
 }: GitPanelProps) {
   const [showDiff, setShowDiff] = useState(false);
+  const [activeAction, setActiveAction] = useState<'commit' | 'pull' | 'push' | 'pr' | null>(null);
   const [commitMessage, setCommitMessage] = useState('');
   const [prTitle, setPrTitle] = useState('');
   const [prBody, setPrBody] = useState('');
@@ -71,33 +72,45 @@ export function GitPanel({
       </div>
 
       {diff ? (
-        <div className="git__diff-inline">
-          <div className="exec__row">
-            <span className="exec__label">Stat:</span>
-            <span className="exec__value">{diff.stat}</span>
-          </div>
-          {diff.diff ? <pre className="git__diff-pre">{diff.diff}</pre> : null}
+        <div className="exec__row">
+          <span className="exec__label">Stat:</span>
+          <span className="exec__value">{diff.stat}</span>
         </div>
       ) : null}
 
       <div className="git__actions">
-        <button type="button" className="git__btn" disabled={isDisabled} onClick={() => setShowDiff(!showDiff)}>
-          👁 View Diff
-        </button>
         <div className="git__btn-row">
+          <button type="button" className="git__btn" disabled={isDisabled} onClick={() => setShowDiff(!showDiff)}>
+            View Diff
+          </button>
           <button type="button" className="git__btn" disabled={isDisabled} onClick={() => projectId ? onRefresh(projectId) : undefined}>
-            ↻ Refresh Git
+            Refresh Git
+          </button>
+        </div>
+        <div className="git__btn-row">
+          <button type="button" className="git__btn git__btn--primary" disabled={isDisabled} onClick={() => setActiveAction(activeAction === 'commit' ? null : 'commit')}>
+            Commit
+          </button>
+          <button type="button" className="git__btn" disabled={isDisabled} onClick={() => setActiveAction(activeAction === 'pull' ? null : 'pull')}>
+            Pull
+          </button>
+          <button type="button" className="git__btn" disabled={isDisabled} onClick={() => setActiveAction(activeAction === 'push' ? null : 'push')}>
+            Push
+          </button>
+          <button type="button" className="git__btn" disabled={isDisabled} onClick={() => setActiveAction(activeAction === 'pr' ? null : 'pr')}>
+            PR
           </button>
         </div>
       </div>
 
       {/* Commit */}
-      <form className="git-commit-form" onSubmit={(e) => {
+      {activeAction === 'commit' ? <form className="git-commit-form" onSubmit={(e) => {
         e.preventDefault();
         if (!projectId || !commitConfirm) return;
         void onCommit(projectId, { message: commitMessage, confirm: commitConfirm }).then(() => {
           setCommitMessage('');
           setCommitConfirm(false);
+          setActiveAction(null);
         });
       }}>
         <input className="git-commit-form__input" aria-label="Commit message" placeholder="Commit message" value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} required disabled={isDisabled} />
@@ -106,40 +119,47 @@ export function GitPanel({
           I confirm this will run git commit in the selected repository
         </label>
         <button type="submit" className="git__btn git__btn--primary" disabled={isDisabled || !commitConfirm}>Run commit</button>
-      </form>
+      </form> : null}
 
       {/* Pull rebase */}
-      <form className="git-commit-form" onSubmit={(e) => {
+      {activeAction === 'pull' ? <form className="git-commit-form" onSubmit={(e) => {
         e.preventDefault();
         if (!projectId || !pullConfirm) return;
-        void onPullRebase(projectId, { confirm: pullConfirm }).then(() => setPullConfirm(false));
+        void onPullRebase(projectId, { confirm: pullConfirm }).then(() => {
+          setPullConfirm(false);
+          setActiveAction(null);
+        });
       }}>
         <label className="git-commit-form__confirm">
           <input type="checkbox" checked={pullConfirm} onChange={(e) => setPullConfirm(e.target.checked)} disabled={isDisabled} />
           I confirm this will run git pull --rebase
         </label>
         <button type="submit" className="git__btn" disabled={isDisabled || !pullConfirm}>Run pull --rebase</button>
-      </form>
+      </form> : null}
 
       {/* Push */}
-      <form className="git-commit-form" onSubmit={(e) => {
+      {activeAction === 'push' ? <form className="git-commit-form" onSubmit={(e) => {
         e.preventDefault();
         if (!projectId || !pushConfirm) return;
-        void onPush(projectId, { confirm: pushConfirm }).then(() => setPushConfirm(false));
+        void onPush(projectId, { confirm: pushConfirm }).then(() => {
+          setPushConfirm(false);
+          setActiveAction(null);
+        });
       }}>
         <label className="git-commit-form__confirm">
           <input type="checkbox" checked={pushConfirm} onChange={(e) => setPushConfirm(e.target.checked)} disabled={isDisabled} />
           I confirm this will run git push
         </label>
         <button type="submit" className="git__btn" disabled={isDisabled || !pushConfirm}>Run push</button>
-      </form>
+      </form> : null}
 
       {/* PR */}
-      <form className="git-commit-form" onSubmit={(e) => {
+      {activeAction === 'pr' ? <form className="git-commit-form" onSubmit={(e) => {
         e.preventDefault();
         if (!projectId || !prConfirm) return;
         void onCreatePullRequest(projectId, { title: prTitle, body: prBody, base: prBase || null, confirm: prConfirm }).then(() => {
           setPrTitle(''); setPrBody(''); setPrBase(''); setPrConfirm(false);
+          setActiveAction(null);
         });
       }}>
         <input className="git-commit-form__input" aria-label="PR title" placeholder="PR title" value={prTitle} onChange={(e) => setPrTitle(e.target.value)} required disabled={isDisabled} />
@@ -150,7 +170,7 @@ export function GitPanel({
           I confirm this will run gh pr create
         </label>
         <button type="submit" className="git__btn git__btn--primary" disabled={isDisabled || !prConfirm}>Run PR create</button>
-      </form>
+      </form> : null}
 
       {/* Command result */}
       {commandResult ? (

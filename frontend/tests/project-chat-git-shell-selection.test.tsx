@@ -235,6 +235,7 @@ test('switching projects replaces chat and git context and clears stale command 
   });
 
   /* Commit on Alpha */
+  await user.click(view.getByRole('button', { name: 'Commit' }));
   await user.type(view.getByLabelText('Commit message'), 'Alpha commit');
   const commitCheckbox = view.getByRole('button', { name: 'Run commit' }).closest('form')?.querySelector('input[type="checkbox"]') as HTMLInputElement;
   assert.ok(commitCheckbox);

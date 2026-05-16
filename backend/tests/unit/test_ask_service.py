@@ -2,6 +2,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import httpx
 
 from app.core.config import Settings
 from app.core.errors import ExternalServiceError, ValidationError
@@ -17,6 +18,7 @@ def _settings(**overrides: object) -> Settings:
         "database_url": "postgresql+asyncpg://user:pass@localhost/db",
         "omniroute_base_url": "http://provider.test/v1",
         "omniroute_api_key": "test-key",
+        "default_ask_model": "cx/gpt-5.4",
     }
     defaults.update(overrides)
     return Settings(**defaults)
@@ -274,3 +276,51 @@ async def test_resolve_ask_provider_returns_unconfigured_result_without_http() -
     result = await service._resolve_ask_provider(model="cx/gpt-5.4", prompt="Explain", file_contexts=[])
 
     assert result == AskProviderResult(answer="Ask provider is not configured.", provider=None)
+
+
+def test_extract_provider_answer_supports_omniroute_event_stream_chunks() -> None:
+    response = httpx.Response(
+        200,
+        headers={"content-type": "text/event-stream"},
+        text=(
+            'data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":null}]}\n\n'
+            'data: {"choices":[{"delta":{"content":" world"},"finish_reason":null}]}\n\n'
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+        ),
+    )
+
+    assert AskService(settings=_settings())._extract_provider_answer(response) == "Hello world"
+
+
+def test_extract_provider_answer_preserves_json_completion_shape() -> None:
+    response = httpx.Response(
+        200,
+        headers={"content-type": "application/json"},
+        json={"choices": [{"message": {"content": "JSON answer"}}]},
+    )
+
+    assert AskService(settings=_settings())._extract_provider_answer(response) == "JSON answer"
+
+
+def test_extract_provider_answer_reports_provider_error_payload() -> None:
+    response = httpx.Response(
+        200,
+        headers={"content-type": "application/json"},
+        json={"error": {"message": "model is unavailable"}},
+    )
+
+    with pytest.raises(ExternalServiceError, match="model is unavailable"):
+        AskService(settings=_settings())._extract_provider_answer(response)
+
+
+@pytest.mark.asyncio
+async def test_resolve_ask_provider_rejects_blank_model_before_http() -> None:
+    service = AskService(settings=_settings())
+
+    async def unexpected_provider(*, model: str, prompt: str, file_contexts: list[ReadFileContext]) -> str:
+        raise AssertionError("provider should not be called")
+
+    service._call_ask_provider = unexpected_provider  # type: ignore[method-assign]
+
+    with pytest.raises(ValidationError, match="Ask model must be configured"):
+        await service._resolve_ask_provider(model=" ", prompt="Explain", file_contexts=[])

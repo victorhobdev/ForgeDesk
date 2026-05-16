@@ -243,7 +243,7 @@ test('build then ask keeps execution history stable and restores read-only compo
     {
       chatId: 'chat-1',
       prompt: 'What changed?',
-      file_paths: ['README.md'],
+      file_paths: undefined,
     },
   ]);
   assert.equal(listExecutionCalls.length, executionLoadsAfterBuild);

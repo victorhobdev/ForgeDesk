@@ -36,7 +36,7 @@ function ChatSidebar({
   onSelectChat: (id: string) => void;
   onCreateChat: (projectId: string, input: CreateChatInput) => Promise<void>;
 }) {
-  const [showForm, setShowForm] = useState(true);
+  const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -150,7 +150,8 @@ function ConversationComposer({
 }) {
   const [content, setContent] = useState('');
   const [model, setModel] = useState('');
-  const [askContextPaths, setAskContextPaths] = useState('README.md');
+  const [askContextPaths, setAskContextPaths] = useState<string[]>([]);
+  const [askContextDraft, setAskContextDraft] = useState('');
   const [mode, setMode] = useState<ChatRunMode>('ask');
   const [sending, setSending] = useState(false);
 
@@ -158,8 +159,27 @@ function ConversationComposer({
     setMode('ask');
     setContent('');
     setModel('');
-    setAskContextPaths('README.md');
+    setAskContextPaths([]);
+    setAskContextDraft('');
   }, [selectedChatId]);
+
+  function addAskContextPath(rawValue: string) {
+    const nextPaths = rawValue
+      .split(/[\n,]+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (nextPaths.length === 0) return;
+
+    setAskContextPaths((current) => {
+      const currentSet = new Set(current);
+      return [...current, ...nextPaths.filter((path) => !currentSet.has(path))];
+    });
+    setAskContextDraft('');
+  }
+
+  function removeAskContextPath(pathToRemove: string) {
+    setAskContextPaths((current) => current.filter((path) => path !== pathToRemove));
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -168,10 +188,9 @@ function ConversationComposer({
     try {
       if (mode === 'ask') {
         if (!projectId || !onAsk) return;
-        const filePaths = askContextPaths
-          .split(/[\n,]+/)
-          .map((p) => p.trim())
-          .filter(Boolean);
+        const filePaths = askContextDraft.trim()
+          ? [...askContextPaths, ...askContextDraft.split(/[\n,]+/).map((p) => p.trim()).filter(Boolean)]
+          : askContextPaths;
         await onAsk(selectedChatId, {
           project_id: projectId,
           prompt: content,
@@ -187,16 +206,12 @@ function ConversationComposer({
       }
       setContent('');
       setModel('');
-      setAskContextPaths('README.md');
+      setAskContextPaths([]);
+      setAskContextDraft('');
     } finally {
       setSending(false);
     }
   }
-
-  const contextChips = askContextPaths
-    .split(/[\n,]+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
 
   return (
     <>
@@ -270,10 +285,19 @@ function ConversationComposer({
           {mode === 'ask' ? (
             <div className="context-chips">
               <span className="context-chip-label">Context:</span>
-              {contextChips.map((chip, i) => (
-                <span key={i} className="context-chip">
+              {askContextPaths.map((chip) => (
+                <span key={chip} className="context-chip">
                   <span className="context-chip__icon">{chip.endsWith('.md') ? '📄' : '◇'}</span>
                   {chip}
+                  <button
+                    type="button"
+                    className="context-chip__remove"
+                    aria-label={`Remove context file ${chip}`}
+                    onClick={() => removeAskContextPath(chip)}
+                    disabled={!selectedChatId || sending}
+                  >
+                    ×
+                  </button>
                 </span>
               ))}
               <input
@@ -281,23 +305,18 @@ function ConversationComposer({
                 aria-label="Context files"
                 style={{ maxWidth: 120 }}
                 placeholder="+ file path"
-                value=""
+                value={askContextDraft}
                 onChange={(e) => {
-                  if (e.target.value) {
-                    setAskContextPaths((prev) => prev + ', ' + e.target.value);
-                    e.target.value = '';
-                  }
+                  setAskContextDraft(e.target.value);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' || e.key === ',') {
                     e.preventDefault();
                     const val = (e.target as HTMLInputElement).value.trim();
-                    if (val) {
-                      setAskContextPaths((prev) => (prev ? prev + ', ' + val : val));
-                      (e.target as HTMLInputElement).value = '';
-                    }
+                    addAskContextPath(val);
                   }
                 }}
+                onBlur={(e) => addAskContextPath(e.target.value)}
                 disabled={!selectedChatId || sending}
               />
             </div>

@@ -343,23 +343,27 @@ test('test_git_panel_confirmation_gated_write_actions_preserve_confirm_strings',
     }),
   );
 
+  assert.equal(view.queryByText('I confirm this will run git commit in the selected repository'), null);
+  await user.click(view.getByRole('button', { name: 'Commit' }));
   assert.ok(view.getByText('I confirm this will run git commit in the selected repository'));
-  assert.ok(view.getByText('I confirm this will run git push'));
-  assert.ok(view.getByText('I confirm this will run gh pr create'));
-
   await user.type(view.getByLabelText('Commit message'), 'ship it');
   await user.click(view.getByRole('button', { name: 'Run commit' }).closest('form')?.querySelector('input[type="checkbox"]') as HTMLInputElement);
   await user.click(view.getByRole('button', { name: 'Run commit' }));
 
-  await user.click(view.getAllByRole('checkbox')[2] as HTMLInputElement);
+  await user.click(view.getByRole('button', { name: 'Push' }));
+  assert.ok(view.getByText('I confirm this will run git push'));
+  await user.click(view.getByRole('button', { name: 'Run push' }).closest('form')?.querySelector('input[type="checkbox"]') as HTMLInputElement);
   await user.click(view.getByRole('button', { name: 'Run push' }));
 
-   await user.click(view.getAllByRole('checkbox')[1] as HTMLInputElement);
-   await user.click(view.getByRole('button', { name: 'Run pull --rebase' }));
+  await user.click(view.getByRole('button', { name: 'Pull' }));
+  await user.click(view.getByRole('button', { name: 'Run pull --rebase' }).closest('form')?.querySelector('input[type="checkbox"]') as HTMLInputElement);
+  await user.click(view.getByRole('button', { name: 'Run pull --rebase' }));
 
+  await user.click(view.getByRole('button', { name: 'PR' }));
+  assert.ok(view.getByText('I confirm this will run gh pr create'));
   await user.type(view.getByLabelText('PR title'), 'Ship changes');
   await user.type(view.getByLabelText('PR body'), 'Please review');
-  await user.click(view.getAllByRole('checkbox')[3] as HTMLInputElement);
+  await user.click(view.getByRole('button', { name: 'Run PR create' }).closest('form')?.querySelector('input[type="checkbox"]') as HTMLInputElement);
   await user.click(view.getByRole('button', { name: 'Run PR create' }));
 
   await waitFor(() => {
