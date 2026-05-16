@@ -49,6 +49,25 @@ function getErrorMessage(error: unknown): string {
   return 'Request failed.';
 }
 
+/* ===== Workflow step calculation ===== */
+function computeActiveStep(
+  selectedProject: Project | null,
+  selectedChat: Chat | null,
+  executions: Execution[],
+): number {
+  if (!selectedProject) return 0;
+  if (!selectedChat) return 1;
+  if (executions.length === 0) return 2;
+  const latest = executions[0];
+  if (!latest) return 2;
+  const status = latest.status;
+  if (status === 'running' || status === 'submitted' || status === 'queued' || status === 'created') return 3;
+  if (status === 'completed' || status === 'succeeded') return 4;
+  return 3;
+}
+
+const STEPS = ['Project', 'Chat', 'Compose', 'Execute', 'Review', 'Git'];
+
 export default function HomePage() {
   const [health, setHealth] = useState<Loadable<HealthResponse | null>>(createLoadable<HealthResponse | null>(null));
   const [projects, setProjects] = useState<Loadable<Project[]>>(createLoadable<Project[]>([]));
@@ -313,179 +332,147 @@ export default function HomePage() {
   const selectedChat = chats.data.find((chat) => chat.id === selectedChatId) || null;
   const combinedExecutionError = executionActionError || executions.error;
   const combinedGitError = gitActionError || gitStatus.error || gitDiff.error;
-  const composerModeLabel = selectedChat ? 'Ask (default) or Build' : 'Ask (default)';
-  const healthSummary = health.isLoading
-    ? 'Loading...'
-    : health.error
-      ? health.error
-      : health.data
-        ? `${health.data.status} (db: ${health.data.database.status}, swe-af: ${health.data.swe_af.status})`
-        : 'Unavailable';
+
+  /* Health badges */
+  const dbStatus = health.data?.database.status ?? (health.isLoading ? '…' : '?');
+  const sweStatus = health.data?.swe_af.status ?? (health.isLoading ? '…' : '?');
+  const apiStatus = health.data ? 'ok' : (health.isLoading ? '…' : (health.error ? 'error' : '?'));
+
+  function badgeCls(s: string) {
+    if (s === 'ok') return 'badge badge--ok';
+    if (s === 'error') return 'badge badge--error';
+    return 'badge badge--neutral';
+  }
+
+  const activeStep = computeActiveStep(selectedProject, selectedChat, executions.data);
 
   return (
     <main className="app-shell">
-      <div className="app-shell__inner">
-        <header className="app-shell__header">
-          <div>
-            <h1 className="app-shell__title">ForgeDesk Operator Console</h1>
-            <p className="app-shell__lead">
-              Manage local projects, chats, safe-run executions, and backend-mediated Git actions from a single orchestration page.
-            </p>
-          </div>
+      {/* ===== TOP BAR ===== */}
+      <div className="topbar">
+        <span className="topbar__brand">ForgeDesk</span>
+        <span className="topbar__sep" />
+        <div className="topbar__badges">
+          <span className={badgeCls(dbStatus)}>DB: {dbStatus.toUpperCase()}</span>
+          <span className={badgeCls(sweStatus)}>SWE-AF: {sweStatus.toUpperCase()}</span>
+          <span className={badgeCls(apiStatus)}>API: {apiStatus.toUpperCase()}</span>
+        </div>
+        <div className="topbar__pills">
+          {selectedProject ? (
+            <span className="pill pill--active">{selectedProject.name}</span>
+          ) : null}
+          {selectedChat ? (
+            <span className="pill pill--active">{selectedChat.title}</span>
+          ) : null}
+        </div>
+        <span className="topbar__sep" />
+        <div className="topbar__operator">
+          <div className="topbar__avatar">OP</div>
+          <span>Operator-01</span>
+        </div>
+      </div>
 
-          <div className="shell-card shell-card--banner">
-            <div className="shell-banner">
-              <h2 className="shell-banner__title">Desktop workflow shell</h2>
-              <p className="shell-banner__body">
-                Follow the operator flow: <strong>Projects</strong> → <strong>Chats</strong> → <strong>Write a message</strong> → <strong>Ask</strong> or <strong>Build</strong> → <strong>Observe status/result</strong> → <strong>Executions</strong> → <strong>Git</strong>.
-              </p>
-              <div className="status-pill" aria-label={`Health ${healthSummary}`}>
-                Health: {healthSummary}
-              </div>
-            </div>
-          </div>
-          {health.error ? <p role="alert" className="shell-alert">{health.error}</p> : null}
-        </header>
+      {/* ===== SUBTITLE BAR ===== */}
+      <div className="subbar">
+        <h1 className="subbar__title">ForgeDesk Operator Console</h1>
+        <span>Orchestrate projects, chats, safe-runs, and Git operations</span>
+      </div>
 
-        <section className="workflow-grid" aria-label="Workflow steps">
-          <div className="shell-card workflow-step">
-            <h2 className="workflow-step__title">1. Projects</h2>
-            <p className="workflow-step__copy">Select or create a project that maps to a Compose-safe repository path.</p>
-          </div>
-          <div className="shell-card workflow-step">
-            <h2 className="workflow-step__title">2. Chats</h2>
-            <p className="workflow-step__copy">Choose the active chat, then Write a message for the current workflow step.</p>
-          </div>
-          <div className="shell-card workflow-step">
-            <h2 className="workflow-step__title">3. Ask or Build</h2>
-            <p className="workflow-step__copy">Use Ask for read-only guidance or Build to start a safe-run execution and Observe status/result.</p>
-          </div>
-        </section>
-
-        <section className="context-grid" aria-label="Active workflow context">
-          <div className="shell-card context-card">
-            <span className="context-card__label">Selected project</span>
-            <p className="context-card__value">
-              {selectedProject ? selectedProject.name : 'No project selected.'}
-              <span className="context-card__subtle">
-                {selectedProject ? selectedProject.host_path : 'Choose a project to load chats, executions, and Git data.'}
+      {/* ===== WORKFLOW STEPPER ===== */}
+      <div className="stepper" aria-label="Workflow steps">
+        {STEPS.map((step, i) => {
+          const cls = i < activeStep ? 'stepper__step stepper__step--done'
+            : i === activeStep ? 'stepper__step stepper__step--active'
+            : 'stepper__step stepper__step--future';
+          return (
+            <React.Fragment key={step}>
+              {i > 0 ? <span className="stepper__arrow">▸</span> : null}
+              <span className={cls}>
+                <span className="stepper__dot" />
+                {step}
               </span>
-            </p>
-          </div>
-          <div className="shell-card context-card">
-            <span className="context-card__label">Selected chat</span>
-            <p className="context-card__value">
-              {selectedChat ? selectedChat.title : 'No chat selected.'}
-              <span className="context-card__subtle">
-                {selectedChat ? 'Conversation timeline and composer stay scoped to this chat.' : 'Create or select a chat before sending Ask or Build requests.'}
-              </span>
-            </p>
-          </div>
-          <div className="shell-card context-card">
-            <span className="context-card__label">Current composer mode</span>
-            <p className="context-card__value">
-              {composerModeLabel}
-              <span className="context-card__subtle">Ask is the default mode. Build starts a safe_run execution.</span>
-            </p>
-          </div>
-        </section>
+            </React.Fragment>
+          );
+        })}
+      </div>
 
-        <section className="desktop-shell" aria-label="Three area desktop console shell">
-          <div className="desktop-shell__column desktop-shell__column--left">
-            <ProjectPanel
-              projects={projects.data}
-              selectedProjectId={selectedProjectId}
-              isLoading={projects.isLoading}
-              error={projects.error}
-              onSelectProject={(projectId) => setSelectedProjectId(projectId)}
-              onCreateProject={handleCreateProject}
-            />
+      {/* ===== 3-COLUMN DESKTOP ===== */}
+      <div className="desktop">
+        {/* LEFT SIDEBAR */}
+        <div className="col col--left">
+          <ProjectPanel
+            projects={projects.data}
+            selectedProjectId={selectedProjectId}
+            isLoading={projects.isLoading}
+            error={projects.error}
+            onSelectProject={(projectId) => setSelectedProjectId(projectId)}
+            onCreateProject={handleCreateProject}
+          />
 
-            <ChatPanel
-              projectId={selectedProjectId}
-              projectName={selectedProject?.name ?? null}
-              chats={chats.data}
-              selectedChatId={selectedChatId}
-              selectedChatTitle={selectedChat?.title ?? null}
-              messages={[]}
-              isLoadingChats={chats.isLoading}
-              isLoadingMessages={false}
-              error={chatActionError || chats.error}
-              onSelectChat={(chatId) => setSelectedChatId(chatId)}
-              onCreateChat={handleCreateChat}
-              onCreateMessage={handleCreateMessage}
-              showChatManagement
-              showConversation={false}
-            />
-          </div>
+          <ChatPanel
+            projectId={selectedProjectId}
+            projectName={selectedProject?.name ?? null}
+            chats={chats.data}
+            selectedChatId={selectedChatId}
+            selectedChatTitle={selectedChat?.title ?? null}
+            messages={[]}
+            isLoadingChats={chats.isLoading}
+            isLoadingMessages={false}
+            error={chatActionError || chats.error}
+            onSelectChat={(chatId) => setSelectedChatId(chatId)}
+            onCreateChat={handleCreateChat}
+            onCreateMessage={handleCreateMessage}
+            showChatManagement
+            showConversation={false}
+          />
+        </div>
 
-          <div className="desktop-shell__column desktop-shell__column--center">
-            <div className="shell-card shell-empty">
-              <h2 className="shell-empty__title">Write a message</h2>
-              <p className="shell-empty__copy">
-                Step 3: compose the next request in the selected chat. Ask stays read-only and Build explicitly hands work to a safe-run execution.
-              </p>
-            </div>
-            <ChatPanel
-              projectId={selectedProjectId}
-              projectName={selectedProject?.name ?? null}
-              chats={chats.data}
-              selectedChatId={selectedChatId}
-              selectedChatTitle={selectedChat?.title ?? null}
-              messages={messages.data}
-              isLoadingChats={false}
-              isLoadingMessages={messages.isLoading}
-              error={chatActionError || messages.error}
-              onSelectChat={(chatId) => setSelectedChatId(chatId)}
-              onCreateChat={handleCreateChat}
-              onCreateMessage={handleCreateMessage}
-              onAsk={handleAsk}
-              showChatManagement={false}
-              showConversation
-            />
-            {!selectedChat ? (
-              <div className="shell-card shell-empty">
-                <h2 className="shell-empty__title">Observe status/result</h2>
-                <p className="shell-empty__copy">Select a chat to inspect the conversation timeline and review Ask or Build outcomes.</p>
-              </div>
-            ) : null}
-          </div>
+        {/* CENTER: CONVERSATION + COMPOSER */}
+        <div className="col col--center">
+          <ChatPanel
+            projectId={selectedProjectId}
+            projectName={selectedProject?.name ?? null}
+            chats={chats.data}
+            selectedChatId={selectedChatId}
+            selectedChatTitle={selectedChat?.title ?? null}
+            messages={messages.data}
+            isLoadingChats={false}
+            isLoadingMessages={messages.isLoading}
+            error={chatActionError || messages.error}
+            onSelectChat={(chatId) => setSelectedChatId(chatId)}
+            onCreateChat={handleCreateChat}
+            onCreateMessage={handleCreateMessage}
+            onAsk={handleAsk}
+            showChatManagement={false}
+            showConversation
+          />
+        </div>
 
-          <div className="desktop-shell__column desktop-shell__column--right">
-            <div className="shell-card shell-empty">
-              <h2 className="shell-empty__title">Observe status/result</h2>
-              <p className="shell-empty__copy">Track execution progress in Executions and review repository changes in Git without losing the active chat context.</p>
-            </div>
-            <ExecutionPanel
-              executions={executions.data}
-              selectedExecutionId={selectedExecutionId}
-              isLoading={executions.isLoading}
-              error={combinedExecutionError}
-              onSelectExecution={(executionId) => setSelectedExecutionId(executionId)}
-              onRefreshExecution={handleRefreshExecution}
-            />
+        {/* RIGHT INSPECTORS */}
+        <div className="col col--right">
+          <ExecutionPanel
+            executions={executions.data}
+            selectedExecutionId={selectedExecutionId}
+            isLoading={executions.isLoading}
+            error={combinedExecutionError}
+            onSelectExecution={(executionId) => setSelectedExecutionId(executionId)}
+            onRefreshExecution={handleRefreshExecution}
+          />
 
-            <GitPanel
-              projectId={selectedProjectId}
-              status={gitStatus.data}
-              diff={gitDiff.data}
-              commandResult={gitCommandResult}
-              isLoading={gitStatus.isLoading || gitDiff.isLoading}
-              error={combinedGitError}
-              onRefresh={loadGit}
-              onCommit={handleCommit}
-              onPullRebase={handlePullRebase}
-              onPush={handlePush}
-              onCreatePullRequest={handleCreatePullRequest}
-            />
-          </div>
-        </section>
-
-        <footer className="app-shell__footer">
-          <small>
-            Selected project: {selectedProject ? `${selectedProject.name} (${selectedProject.host_path})` : 'none'} · Selected chat: {selectedChat ? selectedChat.title : 'none'}
-          </small>
-        </footer>
+          <GitPanel
+            projectId={selectedProjectId}
+            status={gitStatus.data}
+            diff={gitDiff.data}
+            commandResult={gitCommandResult}
+            isLoading={gitStatus.isLoading || gitDiff.isLoading}
+            error={combinedGitError}
+            onRefresh={loadGit}
+            onCommit={handleCommit}
+            onPullRebase={handlePullRebase}
+            onPush={handlePush}
+            onCreatePullRequest={handleCreatePullRequest}
+          />
+        </div>
       </div>
     </main>
   );

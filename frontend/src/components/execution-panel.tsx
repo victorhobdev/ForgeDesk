@@ -11,31 +11,8 @@ export interface ExecutionPanelProps {
   onRefreshExecution: (executionId: string) => Promise<void>;
 }
 
-const panelStyle = {
-  border: '1px solid #d0d7de',
-  borderRadius: '12px',
-  padding: '1rem',
-  backgroundColor: '#ffffff',
-};
-
-const detailCardStyle = {
-  border: '1px solid #d0d7de',
-  borderRadius: '10px',
-  padding: '0.75rem',
-};
-
-const stateCopy: Record<'empty' | 'active' | 'success' | 'failure', string> = {
-  empty: 'No executions yet. Ask replies appear in the conversation, not here.',
-  active: 'Build in progress.',
-  success: 'Build completed successfully.',
-  failure: 'Build finished with a failure state.',
-};
-
 export function getExecutionDisplayState(status: string | null): 'empty' | 'active' | 'success' | 'failure' {
-  if (!status) {
-    return 'empty';
-  }
-
+  if (!status) return 'empty';
   switch (status) {
     case 'created':
     case 'submitted':
@@ -53,6 +30,25 @@ export function getExecutionDisplayState(status: string | null): 'empty' | 'acti
   }
 }
 
+function stateToTag(state: string): { label: string; cls: string; icon: string } {
+  switch (state) {
+    case 'active': return { label: 'Running', cls: 'status-tag--running', icon: '⟳' };
+    case 'success': return { label: 'Succeeded', cls: 'status-tag--success', icon: '✓' };
+    case 'failure': return { label: 'Failed', cls: 'status-tag--failed', icon: '⊘' };
+    default: return { label: 'Idle', cls: 'status-tag--idle', icon: '○' };
+  }
+}
+
+function recentIcon(status: string): { icon: string; cls: string } {
+  const state = getExecutionDisplayState(status);
+  switch (state) {
+    case 'active': return { icon: '⟳', cls: 'exec__recent-icon exec__recent-icon--running' };
+    case 'success': return { icon: '✓', cls: 'exec__recent-icon exec__recent-icon--success' };
+    case 'failure': return { icon: '⊘', cls: 'exec__recent-icon exec__recent-icon--failed' };
+    default: return { icon: '○', cls: 'exec__recent-icon' };
+  }
+}
+
 export function ExecutionPanel({
   executions,
   selectedExecutionId,
@@ -61,74 +57,90 @@ export function ExecutionPanel({
   onSelectExecution,
   onRefreshExecution,
 }: ExecutionPanelProps) {
-  const selectedExecution = executions.find((execution) => execution.id === selectedExecutionId) || executions[0] || null;
-  const displayState = getExecutionDisplayState(selectedExecution?.status ?? null);
+  const selected = executions.find((e) => e.id === selectedExecutionId) || executions[0] || null;
+  const displayState = getExecutionDisplayState(selected?.status ?? null);
+  const tag = stateToTag(displayState);
+  const cardCls = displayState === 'failure' ? ' exec__status-card--failed'
+    : displayState === 'success' ? ' exec__status-card--success'
+    : displayState === 'active' ? ' exec__status-card--running' : '';
 
   return (
-    <section style={panelStyle} aria-labelledby="execution-panel-heading">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
-        <div>
-          <h2 id="execution-panel-heading" style={{ margin: 0 }}>Executions</h2>
-          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Track the latest safe-run execution. No executions yet means Ask stayed read-only or Build has not been started. Ask replies appear in the conversation timeline instead of this panel.</p>
+    <div className="panel exec-inspector" aria-labelledby="exec-heading">
+      <div className="panel__header">
+        <h2 id="exec-heading" className="panel__title">Executions</h2>
+      </div>
+
+      {error ? <p className="error-text">{error}</p> : null}
+      {isLoading ? <p className="loading-text">Loading…</p> : null}
+
+      <div className={`exec__status-card${cardCls}`}>
+        <div className="exec__row">
+          <span style={{ fontSize: 14, fontWeight: 700, color: '#e1e4ea' }}>Run Status</span>
+          <span className={`status-tag ${tag.cls}`}><span>{tag.icon}</span> <span>{tag.label}</span></span>
         </div>
-        {isLoading ? <span>Loading executions...</span> : null}
+        {selected ? (
+          <div className="exec__row" style={{ marginTop: 4 }}>
+            <span className="exec__label">Status:</span>
+            <span className="exec__value">{selected.status}</span>
+          </div>
+        ) : null}
+
+        {selected ? (
+          <>
+            <div className="exec__row" style={{ marginTop: 6 }}>
+              <span className="exec__label">Model:</span>
+              <span className="exec__value">{selected.model || '—'}</span>
+            </div>
+            <div className="exec__row">
+              <span className="exec__label">Goal:</span>
+              <span className="exec__value">{selected.goal || '—'}</span>
+            </div>
+
+            {selected.final_summary ? (
+              <p className="exec__summary-text">{selected.final_summary}</p>
+            ) : null}
+
+            {selected.error_message ? (
+              <div className="exec__error-block" role="alert">
+                {selected.error_message}
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              className="git__btn"
+              style={{ marginTop: 8 }}
+              onClick={() => onRefreshExecution(selected.id)}
+            >
+              ↻ Refresh execution
+            </button>
+          </>
+        ) : (
+          <p className="loading-text" style={{ marginTop: 4 }}>No executions yet.</p>
+        )}
       </div>
 
-      {error ? <p role="alert">{error}</p> : null}
-
-      <div style={{ ...detailCardStyle, marginTop: '1rem', backgroundColor: '#f6f8fa' }}>
-        <p style={{ margin: 0 }}><strong>Build state:</strong> {stateCopy[displayState]}</p>
-      </div>
-
-      <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'minmax(0, 0.9fr) minmax(0, 1.1fr)', marginTop: '1rem' }}>
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
-          {executions.map((execution, index) => (
-            <li key={execution.id}>
-              <button
-                type="button"
-                onClick={() => onSelectExecution(execution.id)}
-                aria-pressed={selectedExecution?.id === execution.id}
-                style={{
-                  width: '100%',
-                  textAlign: 'left',
-                  border: selectedExecution?.id === execution.id ? '2px solid #1a7f37' : '1px solid #d0d7de',
-                  borderRadius: '10px',
-                  padding: '0.75rem',
-                  background: index === 0 ? '#eefbf3' : '#f6f8fa',
-                }}
-              >
-                <strong>{execution.status}</strong>
-                <div>{execution.goal}</div>
-                <small>{execution.mode}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
-
-        <div style={detailCardStyle}>
-          {selectedExecution ? (
-            <>
-              <h3 style={{ marginTop: 0 }}>Selected execution</h3>
-              <p><strong>Status:</strong> {selectedExecution.status}</p>
-              <p><strong>Build state:</strong> {stateCopy[displayState]}</p>
-              <p><strong>Model:</strong> {selectedExecution.model}</p>
-              <p><strong>Goal:</strong> {selectedExecution.goal}</p>
-              <p><strong>Started:</strong> {selectedExecution.started_at || 'Not started'}</p>
-              <p><strong>Finished:</strong> {selectedExecution.finished_at || 'Not finished'}</p>
-              <p><strong>Summary:</strong> {selectedExecution.final_summary || 'No summary yet.'}</p>
-              <p><strong>Error:</strong> {selectedExecution.error_message || 'None'}</p>
-              <button type="button" onClick={() => onRefreshExecution(selectedExecution.id)}>
-                Refresh execution
-              </button>
-            </>
-          ) : (
-            <>
-              <p>No executions yet.</p>
-              <p>{stateCopy.empty}</p>
-            </>
-          )}
-        </div>
-      </div>
-    </section>
+      {executions.length > 0 ? (
+        <>
+          <div className="exec__recent-title">Recent Runs</div>
+          <ul className="exec__recent-list">
+            {executions.slice(0, 5).map((ex) => {
+              const ri = recentIcon(ex.status);
+              return (
+                <li
+                  key={ex.id}
+                  className="exec__recent-item"
+                  onClick={() => onSelectExecution(ex.id)}
+                >
+                  <span className={ri.cls}>{ri.icon}</span>
+                  <span>{ex.status}</span>
+                  <span> – {ex.goal ? ex.goal.slice(0, 40) : 'no goal'}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+    </div>
   );
 }

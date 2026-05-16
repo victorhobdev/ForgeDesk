@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'ForgeDesk',
-  description: 'Local-first workspace for ForgeDesk.',
+  title: 'ForgeDesk Operator Console',
+  description: 'Local-first operator console for orchestrating projects, chats, safe-run executions, and Git operations.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

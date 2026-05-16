@@ -170,23 +170,20 @@ test('homepage shell renders with aligned ask contract and no ask execution assu
 
   await view.findByRole('heading', { name: 'ForgeDesk Operator Console' });
   await waitFor(() => {
-    assert.ok(view.getAllByText('/host-projects/ForgeDesk/alpha').length >= 1);
     assert.ok(view.getAllByText('General').length >= 1);
-    assert.ok(view.getByText('Ask (default) or Build'));
   });
 
-  assert.ok(view.getByText(/Follow the operator flow:/i));
-  assert.ok(view.getByRole('heading', { name: '1. Projects' }));
-  assert.ok(view.getByRole('heading', { name: '2. Chats' }));
-  assert.ok(view.getByRole('heading', { name: '3. Ask or Build' }));
-  assert.ok(view.getByText('Step 2: choose the active chat'));
-  assert.ok(view.getByText('Step 3: write the next message'));
-  assert.ok(view.getByText('Step 4: Ask or Build'));
-  assert.ok(view.getByText('Current composer mode'));
+  /* Verify structural elements of the new layout */
+  assert.ok(view.getByRole('heading', { name: 'Projects' }));
+  assert.ok(view.getByRole('heading', { name: 'Chats' }));
+  assert.ok(view.getByRole('heading', { name: 'Executions' }));
+  assert.ok(view.getByRole('heading', { name: 'Git' }));
+  assert.ok(view.getAllByText('Ask').length >= 1);
+  assert.ok(view.getAllByText('Build').length >= 1);
   assert.ok(view.getByText('No executions yet.'));
 
   const askRadio = view.getByRole('radio', { name: /Ask \/ Read-only/i }) as HTMLInputElement;
-  assert.equal(askRadio.checked, true);
+  assert.equal(askRadio.getAttribute('aria-checked'), 'true');
 
   await user.type(view.getByLabelText('Message'), 'What should I do next?');
   await user.click(view.getByRole('button', { name: 'Ask' }));
@@ -198,5 +195,6 @@ test('homepage shell renders with aligned ask contract and no ask execution assu
   assert.deepEqual(askCalls, [{ chatId: 'chat-1', prompt: 'What should I do next?' }]);
   assert.equal(createMessageCalls.length, 0);
   assert.deepEqual(listExecutionCalls, ['chat-1']);
+  /* No refresh button when there are no executions */
   assert.equal(view.queryByRole('button', { name: 'Refresh execution' }), null);
 });

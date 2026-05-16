@@ -20,20 +20,315 @@ export interface ChatPanelProps {
   showConversation?: boolean;
 }
 
-const panelStyle = {
-  border: '1px solid #d0d7de',
-  borderRadius: '12px',
-  padding: '1rem',
-  backgroundColor: '#ffffff',
-};
+/* ---- Sidebar chat list ---- */
+function ChatSidebar({
+  projectId,
+  chats,
+  selectedChatId,
+  isLoadingChats,
+  onSelectChat,
+  onCreateChat,
+}: {
+  projectId: string | null;
+  chats: Chat[];
+  selectedChatId: string | null;
+  isLoadingChats: boolean;
+  onSelectChat: (id: string) => void;
+  onCreateChat: (projectId: string, input: CreateChatInput) => Promise<void>;
+}) {
+  const [showForm, setShowForm] = useState(true);
+  const [title, setTitle] = useState('');
+  const [creating, setCreating] = useState(false);
 
-const inputStyle = {
-  border: '1px solid #d0d7de',
-  borderRadius: '8px',
-  padding: '0.6rem 0.75rem',
-  font: 'inherit',
-};
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!projectId) return;
+    setCreating(true);
+    try {
+      await onCreateChat(projectId, { title });
+      setTitle('');
+      setShowForm(false);
+    } finally {
+      setCreating(false);
+    }
+  }
 
+  return (
+    <div className="panel" aria-labelledby="chat-sidebar-heading">
+      <div className="panel__header">
+        <h2 id="chat-sidebar-heading" className="panel__title">Chats</h2>
+        <button
+          type="button"
+          className="panel__add-btn"
+          onClick={() => setShowForm(!showForm)}
+          aria-label="Add chat"
+          disabled={!projectId}
+        >
+          {showForm ? '−' : '+'}
+        </button>
+      </div>
+
+      {showForm ? (
+        <form onSubmit={handleCreate} className="inline-form">
+          <input
+            className="inline-form__input"
+            aria-label="Chat title"
+            placeholder="Chat title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+            disabled={!projectId || creating}
+          />
+          <button type="submit" className="git__btn git__btn--primary" disabled={!projectId || creating}>
+            {creating ? 'Creating…' : 'Create chat'}
+          </button>
+        </form>
+      ) : null}
+
+      {isLoadingChats ? <p className="loading-text">Loading…</p> : null}
+
+      <ul className="item-list">
+        {chats.map((chat) => (
+          <li key={chat.id}>
+            <button
+              type="button"
+              onClick={() => onSelectChat(chat.id)}
+              aria-pressed={selectedChatId === chat.id}
+              className={`item-btn${selectedChatId === chat.id ? ' item-btn--selected' : ''}`}
+            >
+              <span className="item-btn__icon">💬</span>
+              <span className="item-btn__text">{chat.title}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {!isLoadingChats && chats.length === 0 ? (
+        <p className="loading-text">No chats yet.</p>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---- Role helpers ---- */
+function roleLabel(role: string): string {
+  switch (role) {
+    case 'user': return 'Operator';
+    case 'assistant': return 'ForgeDesk AI';
+    case 'system': return 'System';
+    case 'execution_event': return 'Execution';
+    case 'error': return 'Error';
+    default: return role;
+  }
+}
+
+function roleAvatar(role: string): { className: string; label: string } {
+  switch (role) {
+    case 'user': return { className: 'msg__avatar msg__avatar--user', label: '👤' };
+    case 'assistant': return { className: 'msg__avatar msg__avatar--assistant', label: '🤖' };
+    default: return { className: 'msg__avatar msg__avatar--system', label: '⚙' };
+  }
+}
+
+/* ---- Conversation + Composer ---- */
+function ConversationComposer({
+  projectId,
+  selectedChatId,
+  messages,
+  isLoadingMessages,
+  error,
+  onCreateMessage,
+  onAsk,
+}: {
+  projectId: string | null;
+  selectedChatId: string | null;
+  messages: Message[];
+  isLoadingMessages: boolean;
+  error: string | null;
+  onCreateMessage: (chatId: string, input: CreateMessageInput) => Promise<void>;
+  onAsk?: (chatId: string, input: CreateAskInput) => Promise<unknown>;
+}) {
+  const [content, setContent] = useState('');
+  const [model, setModel] = useState('');
+  const [askContextPaths, setAskContextPaths] = useState('README.md');
+  const [mode, setMode] = useState<ChatRunMode>('ask');
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    setMode('ask');
+    setContent('');
+    setModel('');
+    setAskContextPaths('README.md');
+  }, [selectedChatId]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedChatId) return;
+    setSending(true);
+    try {
+      if (mode === 'ask') {
+        if (!projectId || !onAsk) return;
+        const filePaths = askContextPaths
+          .split(/[\n,]+/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+        await onAsk(selectedChatId, {
+          project_id: projectId,
+          prompt: content,
+          ...(filePaths.length ? { file_paths: filePaths } : {}),
+        });
+      } else {
+        await onCreateMessage(selectedChatId, {
+          role: 'user',
+          content,
+          create_execution: true,
+          execution: { mode: 'safe_run', model: model || null },
+        });
+      }
+      setContent('');
+      setModel('');
+      setAskContextPaths('README.md');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const contextChips = askContextPaths
+    .split(/[\n,]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return (
+    <>
+      {/* Conversation */}
+      <div className="conversation">
+        {isLoadingMessages ? <p className="loading-text">Loading messages…</p> : null}
+        {error ? <p className="error-text">{error}</p> : null}
+
+        {!isLoadingMessages && selectedChatId && messages.length === 0 ? (
+          <p className="msg__empty">No messages yet. Compose the first request below.</p>
+        ) : null}
+
+        {!selectedChatId ? (
+          <p className="msg__empty">Select a project and chat to begin.</p>
+        ) : null}
+
+        {messages.map((msg) => {
+          const av = roleAvatar(msg.role);
+          return (
+            <div key={msg.id} className="msg">
+              <div className={av.className}>{av.label}</div>
+              <div className="msg__body">
+                <div className="msg__role">{roleLabel(msg.role)}</div>
+                <div className="msg__content">{msg.content}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Composer */}
+      <form className="composer" onSubmit={handleSubmit}>
+        <div className="composer__title">Compose next action</div>
+
+        <div className="mode-toggle" role="radiogroup">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === 'ask'}
+            aria-label="Ask / Read-only"
+            className={`mode-toggle__btn${mode === 'ask' ? ' mode-toggle__btn--active' : ''}`}
+            onClick={() => setMode('ask')}
+            disabled={!selectedChatId || sending}
+          >
+            Ask
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === 'build'}
+            aria-label="Build"
+            className={`mode-toggle__btn${mode === 'build' ? ' mode-toggle__btn--active' : ''}`}
+            onClick={() => setMode('build')}
+            disabled={!selectedChatId || sending}
+          >
+            Build
+          </button>
+        </div>
+
+        <textarea
+          className="composer__textarea"
+          aria-label="Message"
+          placeholder="Describe the fix or prompt the model…"
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          required
+          disabled={!selectedChatId || sending}
+        />
+
+        <div className="composer__meta">
+          {mode === 'ask' ? (
+            <div className="context-chips">
+              <span className="context-chip-label">Context:</span>
+              {contextChips.map((chip, i) => (
+                <span key={i} className="context-chip">
+                  <span className="context-chip__icon">{chip.endsWith('.md') ? '📄' : '◇'}</span>
+                  {chip}
+                </span>
+              ))}
+              <input
+                className="composer__model-input"
+                aria-label="Context files"
+                style={{ maxWidth: 120 }}
+                placeholder="+ file path"
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setAskContextPaths((prev) => prev + ', ' + e.target.value);
+                    e.target.value = '';
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const val = (e.target as HTMLInputElement).value.trim();
+                    if (val) {
+                      setAskContextPaths((prev) => (prev ? prev + ', ' + val : val));
+                      (e.target as HTMLInputElement).value = '';
+                    }
+                  }
+                }}
+                disabled={!selectedChatId || sending}
+              />
+            </div>
+          ) : (
+            <div className="context-chips">
+              <span className="context-chip-label">Model:</span>
+              <input
+                className="composer__model-input"
+                aria-label="Build model (optional)"
+                placeholder="e.g. omniroute/cx/gpt-5.4"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                disabled={!selectedChatId || sending}
+              />
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className={`composer__submit ${mode === 'ask' ? 'composer__submit--ask' : 'composer__submit--build'}`}
+            disabled={!selectedChatId || sending || (mode === 'ask' && !projectId)}
+          >
+            {sending ? 'Sending…' : mode === 'ask' ? 'Ask' : 'Start Build'}
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+/* ---- Main export ---- */
 export function ChatPanel({
   projectId,
   projectName,
@@ -51,262 +346,53 @@ export function ChatPanel({
   showChatManagement = true,
   showConversation = true,
 }: ChatPanelProps) {
-  const panelHeading = showChatManagement ? 'Chats' : 'Conversation';
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [model, setModel] = useState('');
-  const [askContextPaths, setAskContextPaths] = useState('README.md');
-  const [mode, setMode] = useState<ChatRunMode>('ask');
-  const [isCreatingChat, setIsCreatingChat] = useState(false);
-  const [isCreatingMessage, setIsCreatingMessage] = useState(false);
-
-  useEffect(() => {
-    setMode('ask');
-    setContent('');
-    setModel('');
-    setAskContextPaths('README.md');
-  }, [selectedChatId]);
-
-  async function handleCreateChat(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!projectId) {
-      return;
-    }
-
-    setIsCreatingChat(true);
-    try {
-      await onCreateChat(projectId, { title });
-      setTitle('');
-    } finally {
-      setIsCreatingChat(false);
-    }
+  if (showChatManagement && !showConversation) {
+    return (
+      <ChatSidebar
+        projectId={projectId}
+        chats={chats}
+        selectedChatId={selectedChatId}
+        isLoadingChats={isLoadingChats}
+        onSelectChat={onSelectChat}
+        onCreateChat={onCreateChat}
+      />
+    );
   }
 
-  async function handleCreateMessage(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedChatId) {
-      return;
-    }
-
-    setIsCreatingMessage(true);
-    try {
-      if (mode === 'ask') {
-        if (!projectId || !onAsk) {
-          return;
-        }
-
-        const filePaths = askContextPaths
-          .split(/[\n,]+/)
-          .map((path) => path.trim())
-          .filter(Boolean);
-
-        await onAsk(selectedChatId, {
-          project_id: projectId,
-          prompt: content,
-          ...(filePaths.length ? { file_paths: filePaths } : {}),
-        });
-      } else {
-        await onCreateMessage(selectedChatId, {
-          role: 'user',
-          content,
-          create_execution: true,
-          execution: {
-            mode: 'safe_run',
-            model: model || null,
-          },
-        });
-      }
-
-      setContent('');
-      setModel('');
-      setAskContextPaths('README.md');
-    } finally {
-      setIsCreatingMessage(false);
-    }
+  if (showConversation && !showChatManagement) {
+    return (
+      <ConversationComposer
+        projectId={projectId}
+        selectedChatId={selectedChatId}
+        messages={messages}
+        isLoadingMessages={isLoadingMessages}
+        error={error}
+        onCreateMessage={onCreateMessage}
+        onAsk={onAsk}
+      />
+    );
   }
 
+  // Both modes
   return (
-    <section style={panelStyle} aria-labelledby="chat-panel-heading">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
-        <div>
-          <h2 id="chat-panel-heading" style={{ margin: 0 }}>{panelHeading}</h2>
-          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>
-            {showChatManagement && showConversation
-              ? 'Ask quick read-only questions or start a slower Build execution.'
-              : showChatManagement
-                ? 'Select or create a chat for the current project before composing the next request.'
-                : 'Review the selected chat, then Ask or Build the next workflow step.'}
-          </p>
-        </div>
-        {isLoadingChats ? <span>Loading chats...</span> : null}
-      </div>
-
-      {error ? <p role="alert">{error}</p> : null}
-
-      {showChatManagement ? (
-        <>
-          <div style={{ marginTop: '1rem', padding: '0.75rem', borderRadius: '10px', border: '1px solid #d8dee4', background: '#f6f8fa' }}>
-            <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Step 2: choose the active chat</strong>
-            <p style={{ margin: 0, color: '#57606a' }}>
-              {projectId
-                ? `Project context: ${projectName ?? 'selected project'}. Create or select one chat before moving to message composition.`
-                : 'Select a project first, then create or choose a chat for this workflow.'}
-            </p>
-          </div>
-
-          <form onSubmit={handleCreateChat} style={{ marginTop: '1rem' }}>
-            <label style={{ display: 'grid', gap: '0.25rem' }}>
-              <span>Chat title</span>
-              <input
-                style={inputStyle}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                required
-                disabled={!projectId || isCreatingChat}
-              />
-            </label>
-            <button type="submit" disabled={!projectId || isCreatingChat} style={{ marginTop: '0.75rem' }}>
-              {isCreatingChat ? 'Creating...' : 'Create chat'}
-            </button>
-          </form>
-
-          <div style={{ marginTop: '1rem' }}>
-            <h3 style={{ marginTop: 0 }}>Chat list</h3>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
-              {chats.map((chat) => (
-                <li key={chat.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectChat(chat.id)}
-                    aria-pressed={selectedChatId === chat.id}
-                    style={{
-                      width: '100%',
-                      textAlign: 'left',
-                      border: selectedChatId === chat.id ? '2px solid #8250df' : '1px solid #d0d7de',
-                      borderRadius: '10px',
-                      padding: '0.75rem',
-                      background: selectedChatId === chat.id ? '#fbefff' : '#f6f8fa',
-                    }}
-                  >
-                    <strong>{chat.title}</strong>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {!isLoadingChats && chats.length === 0 ? <p>No chats yet. Create one to unlock the Ask/Build composer.</p> : null}
-          </div>
-        </>
-      ) : null}
-
-      {showConversation ? (
-        <div style={{ marginTop: '1rem' }}>
-          <div style={{ marginBottom: '1rem', padding: '0.75rem', borderRadius: '10px', border: '1px solid #d8dee4', background: '#f6f8fa' }}>
-            <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Step 3: write the next message</strong>
-            <p style={{ margin: '0 0 0.35rem', color: '#57606a' }}>
-              Active project: {projectName ?? 'No project selected'}
-            </p>
-            <p style={{ margin: 0, color: '#57606a' }}>
-              Active chat: {selectedChatTitle ?? 'No chat selected'}
-            </p>
-          </div>
-
-          <h3 style={{ marginTop: 0 }}>Messages</h3>
-          {isLoadingMessages ? <p>Loading messages...</p> : null}
-          <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 1rem', display: 'grid', gap: '0.5rem' }}>
-            {messages.map((message) => (
-              <li key={message.id} style={{ border: '1px solid #d0d7de', borderRadius: '10px', padding: '0.75rem' }}>
-                <strong>{message.role}</strong>
-                <p style={{ marginBottom: 0 }}>{message.content}</p>
-              </li>
-            ))}
-          </ul>
-
-          {!isLoadingMessages && selectedChatId && messages.length === 0 ? (
-            <p>No messages yet. Step 3 starts here: write the first Ask or Build request for this chat.</p>
-          ) : null}
-
-          {!selectedChatId ? <p>No chat selected. Complete Step 2 before composing a message.</p> : null}
-
-          <form onSubmit={handleCreateMessage}>
-            <fieldset style={{ border: '1px solid #d0d7de', borderRadius: '8px', padding: '0.75rem', margin: '0 0 0.75rem' }}>
-              <legend>Step 4: Ask or Build</legend>
-              <label style={{ display: 'grid', gap: '0.15rem', marginBottom: '0.5rem' }}>
-                <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                  <input
-                    type="radio"
-                    aria-label="Ask / Read-only"
-                    name="chat-run-mode"
-                    value="ask"
-                    checked={mode === 'ask'}
-                    onChange={() => setMode('ask')}
-                    disabled={!selectedChatId || isCreatingMessage}
-                  />
-                  <strong>Ask / Read-only</strong>
-                </span>
-                <span style={{ color: '#57606a' }}>Default mode. Read-only guidance only, never mutates files, and never starts a SWE-AF execution.</span>
-              </label>
-              <label style={{ display: 'grid', gap: '0.15rem' }}>
-                <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                  <input
-                    type="radio"
-                    aria-label="Build"
-                    name="chat-run-mode"
-                    value="build"
-                    checked={mode === 'build'}
-                    onChange={() => setMode('build')}
-                    disabled={!selectedChatId || isCreatingMessage}
-                  />
-                  <strong>Build</strong>
-                </span>
-                <span style={{ color: '#57606a' }}>Explicit SWE-AF <code>safe_run</code> workflow that can change files and creates an execution record.</span>
-              </label>
-            </fieldset>
-
-            <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
-              <span>Message</span>
-              <textarea
-                style={{ ...inputStyle, minHeight: '5rem' }}
-                value={content}
-                onChange={(event) => setContent(event.target.value)}
-                required
-                disabled={!selectedChatId || isCreatingMessage}
-              />
-            </label>
-
-            {mode === 'ask' ? (
-              <>
-                <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
-                  <span>Context files</span>
-                  <textarea
-                    aria-label="Context files"
-                    style={{ ...inputStyle, minHeight: '3.5rem' }}
-                    value={askContextPaths}
-                    onChange={(event) => setAskContextPaths(event.target.value)}
-                    disabled={!selectedChatId || isCreatingMessage}
-                  />
-                </label>
-                <p style={{ margin: '0 0 0.75rem', color: '#57606a' }}>
-                  Ask reads only the relative files listed here, separated by line or comma. It never requests a build execution.
-                </p>
-              </>
-            ) : (
-              <label style={{ display: 'grid', gap: '0.25rem', marginBottom: '0.75rem' }}>
-                <span>Build model (optional)</span>
-                <input
-                  style={inputStyle}
-                  value={model}
-                  onChange={(event) => setModel(event.target.value)}
-                  disabled={!selectedChatId || isCreatingMessage}
-                />
-              </label>
-            )}
-
-            <button type="submit" disabled={!selectedChatId || isCreatingMessage || (mode === 'ask' && !projectId)}>
-              {isCreatingMessage ? 'Sending...' : mode === 'ask' ? 'Ask' : 'Start Build'}
-            </button>
-          </form>
-        </div>
-      ) : null}
-    </section>
+    <>
+      <ChatSidebar
+        projectId={projectId}
+        chats={chats}
+        selectedChatId={selectedChatId}
+        isLoadingChats={isLoadingChats}
+        onSelectChat={onSelectChat}
+        onCreateChat={onCreateChat}
+      />
+      <ConversationComposer
+        projectId={projectId}
+        selectedChatId={selectedChatId}
+        messages={messages}
+        isLoadingMessages={isLoadingMessages}
+        error={error}
+        onCreateMessage={onCreateMessage}
+        onAsk={onAsk}
+      />
+    </>
   );
 }

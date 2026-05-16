@@ -11,34 +11,6 @@ export interface ProjectPanelProps {
   onCreateProject: (input: CreateProjectInput) => Promise<void>;
 }
 
-const panelStyle = {
-  border: '1px solid #d0d7de',
-  borderRadius: '12px',
-  padding: '1rem',
-  backgroundColor: '#ffffff',
-};
-
-const listStyle = {
-  listStyle: 'none',
-  padding: 0,
-  margin: '0.75rem 0 0',
-  display: 'grid',
-  gap: '0.5rem',
-};
-
-const fieldStyle = {
-  display: 'grid',
-  gap: '0.25rem',
-  marginBottom: '0.75rem',
-};
-
-const inputStyle = {
-  border: '1px solid #d0d7de',
-  borderRadius: '8px',
-  padding: '0.6rem 0.75rem',
-  font: 'inherit',
-};
-
 export function ProjectPanel({
   projects,
   selectedProjectId,
@@ -47,6 +19,7 @@ export function ProjectPanel({
   onSelectProject,
   onCreateProject,
 }: ProjectPanelProps) {
+  const [showForm, setShowForm] = useState(true);
   const [name, setName] = useState('');
   const [hostPath, setHostPath] = useState('');
   const [containerPath, setContainerPath] = useState('');
@@ -68,90 +41,95 @@ export function ProjectPanel({
       setHostPath('');
       setContainerPath('');
       setDescription('');
+      setShowForm(false);
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <section style={panelStyle} aria-labelledby="project-panel-heading">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
-        <div>
-          <h2 id="project-panel-heading" style={{ margin: 0 }}>Projects</h2>
-          <p style={{ margin: '0.35rem 0 0', color: '#57606a' }}>Register a local repository before creating chats or Git actions.</p>
-        </div>
-        {isLoading ? <span>Loading projects...</span> : null}
+    <div className="panel" aria-labelledby="project-panel-heading">
+      <div className="panel__header">
+        <h2 id="project-panel-heading" className="panel__title">Projects</h2>
+        <button
+          type="button"
+          className="panel__add-btn"
+          onClick={() => setShowForm(!showForm)}
+          aria-label="Add project"
+        >
+          {showForm ? '−' : '+'}
+        </button>
       </div>
 
-      <div
-        style={{
-          marginTop: '1rem',
-          padding: '0.75rem',
-          borderRadius: '10px',
-          border: '1px solid #d8dee4',
-          background: '#f6f8fa',
-          color: '#24292f',
-        }}
-      >
-        <strong style={{ display: 'block', marginBottom: '0.35rem' }}>Compose-safe registration</strong>
-        <p style={{ margin: '0 0 0.35rem' }}>
-          When the backend runs in Docker Compose, register repositories with host-mounted Linux-style paths such as <code>/host-projects/ForgeDesk</code> so the container can reach the repo.
-        </p>
-        <p style={{ margin: 0, color: '#57606a' }}>
-          Avoid direct Windows paths like <code>C:\Users\you\ForgeDesk</code> for Compose-backed runs because the backend container cannot resolve them as mounted workspace paths.
-        </p>
-      </div>
+      {error ? <p className="error-text">{error}</p> : null}
 
-      {error ? <p role="alert">{error}</p> : null}
+      {showForm ? (
+        <form onSubmit={handleSubmit} className="inline-form">
+          <input
+            className="inline-form__input"
+            aria-label="Project name"
+            placeholder="Project name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+          <input
+            className="inline-form__input"
+            aria-label="Host path"
+            placeholder="Host path"
+            value={hostPath}
+            onChange={(e) => setHostPath(e.target.value)}
+            required
+          />
+          <input
+            className="inline-form__input"
+            aria-label="Container path"
+            placeholder="Container path"
+            value={containerPath}
+            onChange={(e) => setContainerPath(e.target.value)}
+            required
+          />
+          <textarea
+            className="inline-form__input"
+            placeholder="Description (optional)"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={2}
+          />
+          <button
+            type="submit"
+            className="git__btn git__btn--primary"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Creating…' : 'Create project'}
+          </button>
+        </form>
+      ) : null}
 
-      <form onSubmit={handleSubmit} style={{ marginTop: '1rem' }}>
-        <label style={fieldStyle}>
-          <span>Project name</span>
-          <input style={inputStyle} value={name} onChange={(event) => setName(event.target.value)} required />
-        </label>
+      {isLoading ? <p className="loading-text">Loading…</p> : null}
 
-        <label style={fieldStyle}>
-          <span>Host path</span>
-          <input style={inputStyle} value={hostPath} onChange={(event) => setHostPath(event.target.value)} required />
-        </label>
-
-        <label style={fieldStyle}>
-          <span>Container path</span>
-          <input style={inputStyle} value={containerPath} onChange={(event) => setContainerPath(event.target.value)} required />
-        </label>
-
-        <label style={fieldStyle}>
-          <span>Description</span>
-          <textarea style={{ ...inputStyle, minHeight: '4.5rem' }} value={description} onChange={(event) => setDescription(event.target.value)} />
-        </label>
-
-        <button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Creating...' : 'Create project'}</button>
-      </form>
-
-      <ul style={listStyle}>
+      <ul className="item-list">
         {projects.map((project) => (
           <li key={project.id}>
             <button
               type="button"
               onClick={() => onSelectProject(project.id)}
               aria-pressed={selectedProjectId === project.id}
-              style={{
-                width: '100%',
-                textAlign: 'left',
-                border: selectedProjectId === project.id ? '2px solid #0969da' : '1px solid #d0d7de',
-                borderRadius: '10px',
-                padding: '0.75rem',
-                background: selectedProjectId === project.id ? '#f0f6ff' : '#f6f8fa',
-              }}
+              className={`item-btn${selectedProjectId === project.id ? ' item-btn--selected' : ''}`}
             >
-              <strong>{project.name}</strong>
-              <div>{project.host_path}</div>
+              <span className="item-btn__icon">📁</span>
+              <span>
+                <span className="item-btn__text">{project.name}</span>
+                <span className="item-btn__sub">{project.host_path}</span>
+              </span>
             </button>
           </li>
         ))}
       </ul>
 
-      {!isLoading && projects.length === 0 ? <p>No projects yet. Register a Compose-safe repository path to begin the workflow.</p> : null}
-    </section>
+      {!isLoading && projects.length === 0 ? (
+        <p className="loading-text">No projects yet.</p>
+      ) : null}
+    </div>
   );
 }

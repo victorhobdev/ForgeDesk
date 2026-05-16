@@ -49,9 +49,11 @@ services:
     volumes:
       - ./frontend:/workspace/frontend
       - frontend-node-modules:/workspace/frontend/node_modules
+      - frontend-next:/workspace/frontend/.next
     depends_on:
       - backend
 
 volumes:
   postgres-data:
   frontend-node-modules:
+  frontend-next:

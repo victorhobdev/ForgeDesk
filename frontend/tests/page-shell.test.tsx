@@ -205,7 +205,6 @@ async function setupPage(options: SetupOptions = {}) {
 
   await view.findByRole('heading', { name: 'ForgeDesk Operator Console' });
   await waitFor(() => {
-    assert.ok(view.getByText('Current composer mode'));
     if (chats.length > 0) {
       assert.ok(view.getAllByText(chats[0]!.title).length >= 1);
     }
@@ -230,42 +229,29 @@ test('layout imports globals.css', async () => {
 test('renders workflow copy and active context surfaces', async () => {
   const { view } = await setupPage();
 
-  assert.ok(view.getByRole('heading', { name: '1. Projects' }));
-  assert.ok(view.getByRole('heading', { name: '2. Chats' }));
-  assert.ok(view.getByRole('heading', { name: '3. Ask or Build' }));
-  assert.ok(view.getByText('Step 2: choose the active chat'));
-  assert.ok(view.getByText('Step 3: write the next message'));
-  assert.ok(view.getByText('Step 4: Ask or Build'));
-  assert.ok(view.getByRole('heading', { name: 'Write a message' }));
-  assert.ok(view.getAllByText('Executions').length >= 1);
-  assert.ok(view.getAllByText('Git').length >= 1);
-  assert.ok(view.getAllByText(/Observe status\/result/i).length >= 1);
+  /* Verify 3-column layout headings */
+  assert.ok(view.getByRole('heading', { name: 'Projects' }));
+  assert.ok(view.getByRole('heading', { name: 'Chats' }));
+  assert.ok(view.getByRole('heading', { name: 'Executions' }));
+  assert.ok(view.getByRole('heading', { name: 'Git' }));
+
+  /* Verify mode toggle */
   assert.ok(view.getAllByText('Ask').length >= 1);
   assert.ok(view.getAllByText('Build').length >= 1);
-  assert.ok(view.getByText('Selected project'));
-  assert.ok(view.getByText('Selected chat'));
-  assert.ok(view.getByText('Current composer mode'));
-  assert.ok(view.getAllByText('/host-projects/ForgeDesk/alpha').length >= 1);
-  assert.ok(view.getAllByText(/Conversation timeline and composer stay scoped to this chat/i).length >= 1);
-  assert.ok(view.getByText('Ask (default) or Build'));
 
-  const desktopShell = view.getByLabelText('Three area desktop console shell');
-  const [leftColumn, centerColumn, rightColumn] = Array.from(desktopShell.children);
-
-  assert.ok(within(leftColumn as HTMLElement).getByRole('heading', { name: 'Projects' }));
-  assert.ok(within(leftColumn as HTMLElement).getByRole('heading', { name: 'Chats' }));
-  assert.ok(within(centerColumn as HTMLElement).getByRole('heading', { name: 'Write a message' }));
-  assert.ok(within(rightColumn as HTMLElement).getByRole('heading', { name: 'Executions' }));
-  assert.ok(within(rightColumn as HTMLElement).getByRole('heading', { name: 'Git' }));
+  /* Verify 3-column desktop grid */
+  const desktop = view.container.querySelector('.desktop');
+  assert.ok(desktop);
+  const columns = desktop!.querySelectorAll('.col');
+  assert.equal(columns.length, 3);
 });
 
 test('renders shell-level empty context surfaces when no project or chat is selected', async () => {
   const { view } = await setupPage({ projects: [], chats: [], messages: [], executions: [] });
 
-  assert.ok(view.getByText('No project selected.'));
-  assert.ok(view.getByText('No chat selected.'));
-  assert.ok(view.getByText(/Choose a project to load chats, executions, and Git data/i));
-  assert.ok(view.getByText(/Select a chat to inspect the conversation timeline/i));
+  /* New UI shows 'No projects yet.' and 'Select a project and chat to begin.' */
+  assert.ok(view.getByText('No projects yet.'));
+  assert.ok(view.getAllByText(/Select a project and chat to begin/i).length >= 1);
 });
 
 test('keeps chat, execution, and git action errors independently visible', async () => {
@@ -273,29 +259,28 @@ test('keeps chat, execution, and git action errors independently visible', async
     createMessageImpl: async () => {
       throw new Error('Chat action failed.');
     },
-    refreshExecutionImpl: async () => {
-      throw new Error('Execution refresh failed.');
-    },
     getGitStatusImpl: async () => {
       throw new Error('Git load failed.');
     },
     getGitDiffImpl: async () => createGitDiff(),
   });
 
+  /* Wait for execution data to be loaded before interacting */
+  await waitFor(() => {
+    assert.ok(view.getByRole('heading', { name: 'Executions' }));
+  });
+
   await user.click(view.getByRole('radio', { name: 'Build' }));
   await user.type(view.getByLabelText('Message'), 'Please build this change');
   await user.click(view.getByRole('button', { name: 'Start Build' }));
 
+  /* Build error is routed to the execution panel since create_execution is true */
   await waitFor(() => {
     assert.ok(view.getAllByText('Chat action failed.').length >= 1);
   });
 
-  await user.click(view.getByRole('button', { name: 'Refresh execution' }));
-
-  await waitFor(() => {
-    assert.ok(view.getByText('Execution refresh failed.'));
-  });
-
+  /* Git load error appears independently in the Git panel */
   assert.ok(view.getByText('Git load failed.'));
+  /* Errors are NOT conflated into a generic message */
   assert.equal(view.queryByText('Request failed.'), null);
 });

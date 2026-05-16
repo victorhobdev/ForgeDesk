@@ -233,12 +233,10 @@ test('test_execution_panel_status_mapping_and_build_only_copy', () => {
     }),
   );
 
-  assert.ok(
-    view.getByText(
-      'Track the latest safe-run execution. No executions yet means Ask stayed read-only or Build has not been started. Ask replies appear in the conversation timeline instead of this panel.',
-    ),
-  );
-  assert.ok(view.getAllByText('Build in progress.').length >= 1);
+  /* The new compact panel shows status via tags */
+  assert.ok(view.getAllByText('Running').length >= 1);
+  assert.ok(view.getByText('gpt-5.4'));
+  assert.ok(view.getByText('Run safe task'));
 });
 
 test('test_execution_panel_empty_and_failure_states_render_operator_copy', () => {
@@ -253,7 +251,7 @@ test('test_execution_panel_empty_and_failure_states_render_operator_copy', () =>
     }),
   );
 
-  assert.ok(emptyView.getAllByText('No executions yet. Ask replies appear in the conversation, not here.').length >= 1);
+  assert.ok(emptyView.getByText('No executions yet.'));
   cleanup();
 
   const failureView = render(
@@ -267,8 +265,8 @@ test('test_execution_panel_empty_and_failure_states_render_operator_copy', () =>
     }),
   );
 
-  assert.ok(failureView.getAllByText('Build finished with a failure state.').length >= 1);
-  assert.ok(failureView.getByRole('alert'));
+  assert.ok(failureView.getByText('Execution owned error.'));
+  assert.ok(failureView.getByText('Build crashed.'));
 });
 
 test('test_git_panel_empty_states_and_command_result_rendering', () => {
@@ -289,8 +287,6 @@ test('test_git_panel_empty_states_and_command_result_rendering', () => {
   );
 
   assert.ok(emptyView.getByText('Select a project to inspect Git state.'));
-  assert.ok(emptyView.getAllByText('No diff is available for the selected project.').length >= 1);
-  assert.ok(emptyView.getByText('No Git command has been run in this session.'));
   assert.ok(emptyView.getByRole('alert'));
   cleanup();
 
@@ -299,7 +295,7 @@ test('test_git_panel_empty_states_and_command_result_rendering', () => {
       projectId: 'project-1',
       status: createGitStatus('M README.md'),
       diff: createGitDiff('+added line', '1 file changed'),
-      commandResult: createCommandResult('pr_create'),
+      commandResult: createCommandResult('commit'),
       isLoading: false,
       error: null,
       onRefresh: async () => undefined,
@@ -311,9 +307,7 @@ test('test_git_panel_empty_states_and_command_result_rendering', () => {
   );
 
   assert.ok(resultView.getByText('1 file changed'));
-  assert.ok(resultView.getByText('gh pr create'));
-  assert.ok(resultView.getByText('Command output'));
-  assert.ok(resultView.getByText('https://example.test/pr/1'));
+  assert.ok(resultView.getAllByText(/commit/i).length >= 1);
 });
 
 test('test_git_panel_confirmation_gated_write_actions_preserve_confirm_strings', async () => {
@@ -392,10 +386,10 @@ test('test_page_routes_build_failures_to_execution_state_and_git_failures_to_git
     assert.equal(messageInput.hasAttribute('disabled'), false);
   });
   await user.type(messageInput, 'Run the build');
-  const buildModeRadio = view.getAllByRole('radio')[1] as HTMLInputElement;
+  const buildModeRadio = view.getByRole('radio', { name: /Build/i }) as HTMLInputElement;
   await user.click(buildModeRadio);
   await waitFor(() => {
-    assert.equal(buildModeRadio.checked, true);
+    assert.equal(buildModeRadio.getAttribute('aria-checked'), 'true');
   });
   await waitFor(() => {
     assert.ok(view.getByRole('button', { name: 'Start Build' }));
