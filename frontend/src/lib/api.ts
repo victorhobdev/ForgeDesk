@@ -1,24 +1,27 @@
 import type {
   ApiErrorResponse,
-  AskResponse,
-  Chat,
-  CreateAskInput,
-  CreateChatInput,
-  CreateExecutionInput,
-  CreateMessageInput,
-  CreateMessageResponse,
+  Briefing,
+  BriefingValidationResult,
+  CreateBriefingInput,
+  CreateGateDecisionInput,
   CreateProjectInput,
-  Execution,
-  GitCommandResponse,
-  GitCommitInput,
-  GitCreatePrInput,
-  GitDiffResponse,
-  GitPullRebaseInput,
-  GitPushInput,
-  GitStatusResponse,
+  CreateTaskBlockInput,
+  CreateTaskExecutionPlanInput,
+  CreateTaskInput,
+  DecompositionValidationResult,
+  ExecutionStrategyValidationResult,
+  GateDecision,
+  GuidedDeliveryFlow,
+  GovernedDeliveryLineage,
   HealthResponse,
-  Message,
+  PermissionPreview,
   Project,
+  Task,
+  TaskBlock,
+  TaskContext,
+  TaskEvent,
+  TaskExecutionPlan,
+  TaskQualificationResult,
 } from './types';
 
 const DEFAULT_API_BASE_URL = '/backend-api';
@@ -115,96 +118,137 @@ export async function getProject(projectId: string): Promise<Project> {
   return requestJson<Project>(`/projects/${projectId}`);
 }
 
-export async function listChats(projectId: string): Promise<Chat[]> {
-  return requestJson<Chat[]>(`/projects/${projectId}/chats`);
+export async function listTasks(projectId: string): Promise<Task[]> {
+  return requestJson<Task[]>(`/projects/${projectId}/tasks`);
 }
 
-export async function createChat(projectId: string, input: CreateChatInput): Promise<Chat> {
-  return requestJson<Chat>(`/projects/${projectId}/chats`, {
+export async function createTask(projectId: string, input: CreateTaskInput): Promise<Task> {
+  return requestJson<Task>(`/projects/${projectId}/tasks`, {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export async function getChat(chatId: string): Promise<Chat> {
-  return requestJson<Chat>(`/chats/${chatId}`);
+export async function getTask(taskId: string): Promise<Task> {
+  return requestJson<Task>(`/tasks/${taskId}`);
 }
 
-export async function listMessages(chatId: string): Promise<Message[]> {
-  return requestJson<Message[]>(`/chats/${chatId}/messages`);
+export async function getTaskContext(taskId: string): Promise<TaskContext> {
+  return requestJson<TaskContext>(`/tasks/${taskId}/context`);
 }
 
-export async function createMessage(chatId: string, input: CreateMessageInput): Promise<CreateMessageResponse> {
-  return requestJson<CreateMessageResponse>(`/chats/${chatId}/messages`, {
+export async function listTaskEvents(taskId: string): Promise<TaskEvent[]> {
+  return requestJson<TaskEvent[]>(`/tasks/${taskId}/events`);
+}
+
+export async function getGovernedDeliveryLineage(taskId: string): Promise<GovernedDeliveryLineage> {
+  return requestJson<GovernedDeliveryLineage>(`/tasks/${taskId}/governed-delivery-lineage`);
+}
+
+export async function getGuidedDeliveryFlow(taskId: string): Promise<GuidedDeliveryFlow> {
+  return requestJson<GuidedDeliveryFlow>(`/tasks/${taskId}/guided-delivery-flow`);
+}
+
+export async function refreshRemotePullRequestStatus(remotePrId: string): Promise<unknown> {
+  return requestJson<unknown>(`/remote-prs/${remotePrId}/refresh-status`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function qualifyTask(taskId: string): Promise<TaskQualificationResult> {
+  return requestJson<TaskQualificationResult>(`/tasks/${taskId}/qualify`, {
+    method: 'POST',
+  });
+}
+
+export async function createBriefing(taskId: string, input: CreateBriefingInput): Promise<Briefing> {
+  return requestJson<Briefing>(`/tasks/${taskId}/briefing`, {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export async function ask(chatId: string, input: CreateAskInput): Promise<AskResponse> {
-  return requestJson<AskResponse>(`/chats/${chatId}/ask`, {
+export async function updateBriefing(taskId: string, input: CreateBriefingInput): Promise<Briefing> {
+  return requestJson<Briefing>(`/tasks/${taskId}/briefing`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getBriefing(taskId: string): Promise<Briefing> {
+  return requestJson<Briefing>(`/tasks/${taskId}/briefing`);
+}
+
+export async function validateBriefing(taskId: string): Promise<BriefingValidationResult> {
+  return requestJson<BriefingValidationResult>(`/tasks/${taskId}/briefing/validate`, {
+    method: 'POST',
+  });
+}
+
+export async function createTaskBlock(taskId: string, input: CreateTaskBlockInput): Promise<TaskBlock> {
+  return requestJson<TaskBlock>(`/tasks/${taskId}/blocks`, {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export const createAsk = ask;
-
-export async function listChatExecutions(chatId: string): Promise<Execution[]> {
-  return requestJson<Execution[]>(`/chats/${chatId}/executions`);
+export async function listTaskBlocks(taskId: string): Promise<TaskBlock[]> {
+  return requestJson<TaskBlock[]>(`/tasks/${taskId}/blocks`);
 }
 
-export async function createExecution(input: CreateExecutionInput): Promise<Execution> {
-  return requestJson<Execution>('/executions', {
+export async function validateDecomposition(taskId: string): Promise<DecompositionValidationResult> {
+  return requestJson<DecompositionValidationResult>(`/tasks/${taskId}/decomposition/validate`, {
+    method: 'POST',
+  });
+}
+
+export async function createExecutionPlan(
+  taskId: string,
+  input: CreateTaskExecutionPlanInput,
+): Promise<TaskExecutionPlan> {
+  return requestJson<TaskExecutionPlan>(`/tasks/${taskId}/execution-plan`, {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export async function getExecution(executionId: string): Promise<Execution> {
-  return requestJson<Execution>(`/executions/${executionId}`);
+export async function updateExecutionPlan(
+  taskId: string,
+  input: CreateTaskExecutionPlanInput,
+): Promise<TaskExecutionPlan> {
+  return requestJson<TaskExecutionPlan>(`/tasks/${taskId}/execution-plan`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
 }
 
-export async function refreshExecution(executionId: string): Promise<Execution> {
-  return requestJson<Execution>(`/executions/${executionId}/refresh`, {
+export async function getExecutionPlan(taskId: string): Promise<TaskExecutionPlan> {
+  return requestJson<TaskExecutionPlan>(`/tasks/${taskId}/execution-plan`);
+}
+
+export async function validateExecutionStrategy(taskId: string): Promise<ExecutionStrategyValidationResult> {
+  return requestJson<ExecutionStrategyValidationResult>(`/tasks/${taskId}/execution-strategy/validate`, {
     method: 'POST',
   });
 }
 
-export async function getGitStatus(projectId: string): Promise<GitStatusResponse> {
-  return requestJson<GitStatusResponse>(`/projects/${projectId}/git/status`);
+export async function previewPermission(taskId: string, actionClass: string): Promise<PermissionPreview> {
+  return requestJson<PermissionPreview>(`/tasks/${taskId}/permission/preview`, {
+    method: 'POST',
+    body: JSON.stringify({ action_class: actionClass }),
+  });
 }
 
-export async function getGitDiff(projectId: string): Promise<GitDiffResponse> {
-  return requestJson<GitDiffResponse>(`/projects/${projectId}/git/diff`);
-}
-
-export async function commitGit(projectId: string, input: GitCommitInput): Promise<GitCommandResponse> {
-  return requestJson<GitCommandResponse>(`/projects/${projectId}/git/commit`, {
+export async function createGateDecision(taskId: string, input: CreateGateDecisionInput): Promise<GateDecision> {
+  return requestJson<GateDecision>(`/tasks/${taskId}/gate-decisions`, {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export async function pullRebaseGit(projectId: string, input: GitPullRebaseInput): Promise<GitCommandResponse> {
-  return requestJson<GitCommandResponse>(`/projects/${projectId}/git/pull-rebase`, {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-}
-
-export async function pushGit(projectId: string, input: GitPushInput): Promise<GitCommandResponse> {
-  return requestJson<GitCommandResponse>(`/projects/${projectId}/git/push`, {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-}
-
-export async function createPullRequest(projectId: string, input: GitCreatePrInput): Promise<GitCommandResponse> {
-  return requestJson<GitCommandResponse>(`/projects/${projectId}/git/pr`, {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
+export async function listGateDecisions(taskId: string): Promise<GateDecision[]> {
+  return requestJson<GateDecision[]>(`/tasks/${taskId}/gate-decisions`);
 }
 
 export const apiClient = {
@@ -212,21 +256,27 @@ export const apiClient = {
   listProjects,
   createProject,
   getProject,
-  listChats,
-  createChat,
-  getChat,
-  listMessages,
-  createMessage,
-  ask,
-  createAsk,
-  listChatExecutions,
-  createExecution,
-  getExecution,
-  refreshExecution,
-  getGitStatus,
-  getGitDiff,
-  commitGit,
-  pullRebaseGit,
-  pushGit,
-  createPullRequest,
+  listTasks,
+  createTask,
+  getTask,
+  getTaskContext,
+  listTaskEvents,
+  getGovernedDeliveryLineage,
+  getGuidedDeliveryFlow,
+  refreshRemotePullRequestStatus,
+  qualifyTask,
+  createBriefing,
+  updateBriefing,
+  getBriefing,
+  validateBriefing,
+  createTaskBlock,
+  listTaskBlocks,
+  validateDecomposition,
+  createExecutionPlan,
+  updateExecutionPlan,
+  getExecutionPlan,
+  validateExecutionStrategy,
+  previewPermission,
+  createGateDecision,
+  listGateDecisions,
 };

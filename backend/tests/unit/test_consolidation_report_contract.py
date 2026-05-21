@@ -16,6 +16,7 @@ def test_current_docs_replace_removed_consolidation_report_artifact() -> None:
     current_state_text = current_state.read_text(encoding="utf-8")
     roadmap_text = roadmap.read_text(encoding="utf-8")
 
-    assert "## Implementado" in current_state_text
-    assert "## Parcialmente implementado" in current_state_text
-    assert "PLAN, REVIEW, FIX, loop formal e FINAL_REPORT ficam para fases posteriores." in roadmap_text
+    assert "## Rupturas Aplicadas" in current_state_text
+    assert "SWE-AF saiu do health check" in current_state_text
+    assert "Chat saiu do router" in current_state_text
+    assert "## Fase 2 - Task Como Unidade Central" in roadmap_text

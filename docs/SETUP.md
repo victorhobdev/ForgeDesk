@@ -1,69 +1,99 @@
 # Setup
 
-Este guia descreve o setup operacional atual do ForgeDesk.
+Este documento descreve o setup do ForgeDesk durante o realinhamento de produto.
 
-Para estado real e gaps, consulte `docs/CURRENT_STATE.md`. Para escopo e roadmap, consulte `docs/FORGEDESK_SCOPE.md` e `docs/FORGEDESK_ROADMAP.md`.
+O objetivo deste momento e documentar a nova fonte de verdade. Nenhuma premissa deste arquivo deve ser lida como garantia de que o codigo atual ja executa o fluxo novo.
 
-## Stack Atual
+## Estado Do Setup Durante A Transicao
 
-ForgeDesk roda localmente com:
+O ForgeDesk esta em transicao de um prototipo centrado em `Chat -> Ask/Build -> Execution` para uma plataforma centrada em:
 
+```text
+Task -> Briefing -> Gates -> Agentes -> Execucao coordenada -> Review -> Entrega
+```
+
+Durante essa transicao:
+
+- o setup tecnico pode ficar instavel;
+- fluxos antigos podem quebrar;
+- dependencias SWE podem ser removidas;
+- testes antigos podem deixar de representar o produto;
+- a documentacao passa a orientar a reconstrucao do core.
+
+## Stack Base Mantida
+
+A stack base do produto continua sendo:
+
+- backend FastAPI;
+- frontend Next.js;
 - PostgreSQL;
-- backend FastAPI em `backend/`;
-- frontend Next.js em `frontend/`;
-- SWE-AF acessado pelo backend para Build;
-- OmniRoute opcional para Ask / Read-only;
-- Git e GitHub CLI executados somente pelo backend.
+- Docker Compose para ambiente local;
+- pnpm no frontend;
+- Project como contexto/repositorio.
 
-Portas operacionais padronizadas:
+Essas escolhas continuam validas como base local do ForgeDesk, salvo decisao futura explicita.
 
-- frontend: `http://localhost:3000`;
-- backend: `http://localhost:8000`;
-- PostgreSQL: `localhost:5432`;
-- SWE-AF host: `http://host.docker.internal:8080` no Docker Compose;
-- OmniRoute host: `http://host.docker.internal:20128/v1` no Docker Compose.
+## O Que Deixa De Ser Requisito Central
 
-Observacao: o fallback interno do frontend usa `http://localhost:8000`, alinhado com `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`.
+Os itens abaixo nao devem mais ser tratados como fundacao do produto:
+
+- SWE-AF;
+- `safe_run`;
+- fluxo Ask/Build como UX principal;
+- `Execution` como unidade central;
+- health de SWE como requisito de produto;
+- Build como botao principal do usuario;
+- setup voltado para manter o prototipo antigo funcionando.
+
+SWE ou ferramenta similar pode existir como executor externo opcional, mas nao como dependencia estrutural do ForgeDesk.
+
+## Setup Alvo
+
+O setup alvo deve iniciar um ForgeDesk capaz de operar o ciclo de tarefa:
+
+```text
+1. selecionar projeto;
+2. criar tarefa;
+3. qualificar intencao;
+4. consolidar briefing;
+5. aplicar gates;
+6. coordenar agentes;
+7. revisar;
+8. entregar.
+```
+
+O setup tecnico deve servir esse fluxo. Se um componente existe apenas para sustentar o fluxo antigo, ele pode ser removido ou isolado.
+
+## Ambiente Local
+
+O ambiente local deve continuar priorizando:
+
+```text
+frontend: http://localhost:3000
+backend:  http://localhost:8000
+database: localhost:5432
+```
+
+Essas portas sao convencao operacional, nao regra de produto.
 
 ## Docker Compose
 
-Da raiz do repo:
+Docker Compose permanece como caminho local preferido enquanto for util.
 
-```bash
-docker compose up -d --build
-```
+Composicao esperada:
 
-O Compose atual:
+- banco PostgreSQL;
+- backend;
+- frontend;
+- volumes locais para desenvolvimento.
 
-- sobe `db` com `postgres:16-alpine`;
-- builda `backend` a partir de `backend/Dockerfile`;
-- roda `alembic upgrade head` antes de iniciar Uvicorn;
-- inicia backend em `0.0.0.0:8000`;
-- inicia frontend com `node:22-alpine`;
-- ativa pnpm via Corepack;
-- expõe frontend em `localhost:3000`;
-- monta `C:/Users/Vitinho/Desktop/Projetos` em `/host-projects`;
-- usa `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`.
+O Compose nao deve exigir SWE-AF como dependencia obrigatoria do produto. Se algum executor externo for usado futuramente, ele deve ser plugavel e subordinado ao ForgeDesk.
 
-O frontend fala apenas com o backend e nao chama SWE-AF diretamente.
+## Variaveis De Ambiente
 
-Ask / Read-only e o modo padrao. Ele usa OmniRoute a partir do backend por um endpoint OpenAI-compatible `/chat/completions`, permanece read-only e nunca cria execucao SWE-AF. Build e o modo explicito e usa o caminho existente `safe_run`.
+Variaveis relacionadas a banco, backend e frontend continuam validas.
 
-## Local Database
-
-Use Docker Compose se quiser apenas o PostgreSQL gerenciado pelo repo:
-
-```bash
-docker compose up db
-```
-
-Para a stack completa, continue preferindo `docker compose up -d --build`.
-
-## Arquivo `.env` Da Raiz
-
-Para Docker Compose, crie `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk\.env`.
-
-Exemplo:
+Exemplo conceitual:
 
 ```env
 POSTGRES_DB=forgedesk
@@ -73,170 +103,119 @@ POSTGRES_PORT=5432
 
 BACKEND_PORT=8000
 FRONTEND_PORT=3000
-
-OMNIROUTE_BASE_URL=http://host.docker.internal:20128/v1
-OMNIROUTE_API_KEY=sua-chave
-DEFAULT_ASK_MODEL=cx/gpt-5.4
 ```
 
-Nao coloque segredo em `.env.example`.
+Variaveis de provider ou executor externo devem ser opcionais e nao devem definir o core do produto.
 
-## Backend Fora Do Docker
+No runtime ativo atual, variaveis de provider e executor externo foram removidas. Nomes finais devem ser definidos durante a reconstrucao tecnica.
 
-Use `backend/.env` quando rodar o backend diretamente no Windows.
+## Backend
 
-Exemplo:
+O backend deve ser o control plane do ForgeDesk.
 
-```env
-APP_ENV=development
-APP_HOST=127.0.0.1
-APP_PORT=8000
-BACKEND_CORS_ORIGIN=http://localhost:3000
-DATABASE_URL=postgresql+asyncpg://forgedesk:forgedesk@localhost:5432/forgedesk
-SWE_AF_BASE_URL=http://localhost:8080
-SWE_PLANNER_HEALTH_URL=http://localhost:8003/health
-SWE_FAST_HEALTH_URL=http://localhost:8004/health
-SWE_HEALTH_ENABLED=false
-OMNIROUTE_BASE_URL=http://localhost:20128/v1
-OMNIROUTE_API_KEY=sua-chave
-DEFAULT_ASK_MODEL=cx/gpt-5.4
-```
+Responsabilidades alvo:
 
-O backend usa SQLAlchemy async. Para runtime local, prefira `postgresql+asyncpg://...`.
+- controlar projetos;
+- controlar tarefas;
+- persistir briefing;
+- persistir gate decisions;
+- coordenar agentes;
+- registrar operacoes tecnicas;
+- controlar estados da tarefa;
+- controlar Git/release conforme politica;
+- expor API para a UI.
 
-## Frontend Fora Do Docker
+O backend nao deve ser apenas uma ponte para SWE ou provider externo.
 
-Use `frontend/.env.local`:
+## Frontend
 
-```env
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
-```
+O frontend deve representar o fluxo da tarefa.
 
-Instale e rode:
+A UI alvo deve priorizar:
 
-```bash
-pnpm --dir frontend install
-pnpm --dir frontend dev
-```
+- tarefa atual;
+- briefing;
+- perguntas pendentes;
+- gates;
+- estado da tarefa;
+- bloqueios;
+- review;
+- entrega final.
 
-## Cadastro De Projeto Em Docker
+Ask/Build podem existir como mecanismos internos, modo avancado ou ferramentas auxiliares, mas nao como fluxo principal.
 
-Quando backend roda no container, cadastre caminhos montados. No Docker Compose, o backend monta `C:/Users/Vitinho/Desktop/Projetos` em `/host-projects`, entao registre o projeto com o caminho montado em ambos os campos:
+## Banco
+
+O banco deve evoluir para persistir entidades do produto novo.
+
+Entidades conceituais alvo:
+
+- Project;
+- Task;
+- Briefing;
+- GateDecision;
+- Plan;
+- TechnicalOperation;
+- Review;
+- Delivery;
+- Memory.
+
+Os nomes finais podem mudar, mas a separacao conceitual precisa ser preservada.
+
+## Git
+
+Git continua sendo ferramenta conceitual importante, mas as rotas/painel Git operacionais foram arquivados nesta fase.
+
+Git pode apoiar:
+
+- diff;
+- review;
+- entrega;
+- commit;
+- PR.
+
+Acoes write devem continuar subordinadas a politica, confirmacao e contexto da tarefa.
+
+## Providers E Executores Externos
+
+Providers e executores externos sao opcionais.
+
+Eles podem apoiar agentes e execucoes, mas nao controlam:
+
+- ciclo da tarefa;
+- briefing;
+- gates;
+- aprovacao final;
+- entrega.
+
+## Testes Durante A Transicao
+
+Testes que validam o contrato antigo podem ser removidos, reescritos ou marcados como legado.
+
+A prioridade dos testes futuros deve ser validar:
+
+- Task como unidade central;
+- briefing obrigatorio quando necessario;
+- gate decisions;
+- diferenca entre Task.status e Execution/TechnicalOperation.status;
+- review contra briefing;
+- entrega consolidada;
+- isolamento de executores externos.
+
+## Setup Legado
+
+Qualquer setup que ainda use:
 
 ```text
-host_path=/host-projects/NOME_DO_PROJETO
-container_path=/host-projects/NOME_DO_PROJETO
+project -> chat -> Ask/Build -> execution -> Git
 ```
 
-Exemplo para o proprio ForgeDesk:
+deve ser tratado como legado operacional, nao como experiencia alvo.
 
-```text
-host_path=/host-projects/ForgeDesk
-container_path=/host-projects/ForgeDesk
-```
+Ele pode ser mantido temporariamente apenas se ajudar na transicao.
 
-Caminhos Windows diretos, como `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk`, so devem ser usados quando o backend roda fora do Docker, porque o backend dentro do Compose resolve caminhos a partir do filesystem montado do container.
+## Regra Final
 
-Use `/host-projects/ForgeDesk` como exemplo concreto deste repositorio sempre que o backend estiver rodando no Compose. O mesmo valor deve ser usado para `host_path` e `container_path`.
+O setup deve servir o produto novo.
 
-Windows paths, como `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk`, so devem ser usados quando o backend roda diretamente no Windows fora do Docker.
-
-## Validacoes Rapidas
-
-```bash
-docker compose config
-docker compose up -d --build
-docker compose ps
-curl http://localhost:8000/health
-curl http://localhost:8000/projects
-```
-
-Frontend:
-
-```text
-http://localhost:3000
-```
-
-Backend:
-
-```text
-http://localhost:8000/health
-```
-
-## Testes
-
-Backend:
-
-```bash
-python -m pytest -q backend/tests/unit backend/tests/integration
-```
-
-Frontend:
-
-```bash
-pnpm --dir frontend test -- --runInBand
-pnpm --dir frontend build
-```
-
-Se a suite completa falhar por ambiente local, consulte `docs/CURRENT_STATE.md` e rode primeiro os testes focados de Ask/Build/Git.
-
-Este slice e PostgreSQL-only. `alembic upgrade head` e o caminho esperado para preparar schema. No Docker Compose, o comando do backend executa isso automaticamente antes de iniciar o Uvicorn, entao um banco novo nao deve quebrar `/projects`.
-
-## Backend Runtime
-
-Inicie o backend a partir de `backend/` com a porta local documentada:
-
-```bash
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-O backend controla:
-
-- acesso ao banco;
-- health checks e execucoes SWE-AF;
-- validacao de caminhos de projeto;
-- toda execucao de subprocessos Git e `gh`.
-
-Quando roda no Docker Compose, o backend alcanca os servicos SWE-AF do host via:
-
-- `SWE_AF_BASE_URL=http://host.docker.internal:8080`;
-- `SWE_PLANNER_HEALTH_URL=http://host.docker.internal:8003/health`;
-- `SWE_FAST_HEALTH_URL=http://host.docker.internal:8004/health`.
-
-No Docker Compose, Ask alcanca OmniRoute do host via:
-
-- `OMNIROUTE_BASE_URL=http://host.docker.internal:20128/v1`;
-- `OMNIROUTE_API_KEY` fornecida pelo shell ou `.env`;
-- `DEFAULT_ASK_MODEL=cx/gpt-5.4`.
-
-Se `OMNIROUTE_API_KEY` estiver ausente, Ask ainda persiste o prompt do usuario e a resposta do assistente, e a mensagem do assistente deve ser exatamente `Ask provider is not configured.`. Build continua funcionando de forma independente.
-
-## Frontend Runtime
-
-Instale dependencias do frontend:
-
-```bash
-pnpm --dir frontend install
-```
-
-Inicie o servidor de desenvolvimento:
-
-```bash
-pnpm --dir frontend dev
-```
-
-Abra o frontend no browser; ele chama o backend definido em `NEXT_PUBLIC_API_BASE_URL`.
-
-O gerenciador do frontend e pnpm. `frontend/pnpm-lock.yaml` deve continuar versionado para installs reproduziveis; `node_modules/` e `.next/` sao saidas locais geradas e devem permanecer ignoradas.
-
-Depois do startup, o loop principal do operador deve expor:
-
-- health do backend em `/health`;
-- rotas de projeto, chat, mensagem e execucao no backend;
-- turns de Ask / Read-only que permanecem read-only e turns de Build que criam execucoes `safe_run`;
-- rotas backend de Git status e diff que encapsulam `git status` e `git diff`;
-- rotas backend de escrita para commit, pull rebase, push e criacao de PR.
-
-O fluxo do operador permanece: project -> chat -> message -> Ask ou Build -> status/result -> Git.
-
-Para o fluxo operacional depois do startup, continue em `docs/USAGE.md`.
+Se uma configuracao existe apenas para preservar o prototipo SWE-based, ela nao deve bloquear o realinhamento.

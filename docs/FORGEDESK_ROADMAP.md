@@ -1,86 +1,327 @@
 # ForgeDesk Roadmap
 
-Este roadmap separa o estado desejado por fases. Ele nao substitui o estado real documentado em `docs/CURRENT_STATE.md`.
+Este roadmap define a evolucao desejada do ForgeDesk apos o realinhamento de produto.
 
-## v0.1 - Estabilizar ForgeDesk + SWE
+Ele substitui a ideia anterior de estabilizar o ForgeDesk em torno de SWE-AF. A prioridade agora e reconstruir o core em torno de:
 
-Objetivo: deixar o fluxo local atual confiavel e compreensivel.
+```text
+Task -> Briefing -> Gates -> Agentes -> Execucao coordenada -> Review -> Entrega
+```
 
-Itens:
+O projeto pode quebrar durante esta transicao. Ruptura e aceitavel quando remove acoplamento antigo e aproxima o produto da nova fonte de verdade.
 
-- estabilizar Ask / Read-only como caminho rapido e padrao;
-- garantir que Ask nao chame `swe-planner.build`;
-- manter Build via `safe_run` e SWE-AF apenas como acao explicita;
-- melhorar acompanhamento no painel de execucoes;
-- manter Git status/diff e acoes Git write com confirmacao explicita;
-- estabilizar setup local, Docker Compose e envs;
-- manter testes basicos para fronteira Ask/Build, execucoes e Git;
-- documentar estado atual e limites reais;
-- manter Docker Compose como fluxo local principal;
-- preservar PostgreSQL, FastAPI, Next.js e pnpm.
+## Fase 0 - Realinhamento Conceitual
 
-Estado atual:
-
-- ASK existe de forma parcial/funcional.
-- BUILD existe via `safe_run` e SWE-AF.
-- painel de execucoes e painel Git existem.
-- PLAN, REVIEW, FIX, loop formal e FINAL_REPORT ficam para fases posteriores.
-
-## v0.2 - Loop Controlado
-
-Objetivo: evitar execucoes indefinidas e tornar falhas acionaveis.
+Objetivo: tornar a documentacao a nova fonte de verdade.
 
 Itens:
 
-- implementar ou formalizar `max_iterations`;
-- usar `max_iterations` padrao 3;
-- formalizar PLAN como etapa read-only antes de Build quando necessario;
-- formalizar REVIEW como etapa read-only/diff-only apos Build;
-- formalizar FIX como write controlado por falha objetiva;
-- se teste/build falhar, acionar FIX quando a falha for corrigivel;
-- se review reprovar, acionar FIX quando houver acao objetiva;
-- parar com status claro:
-  - `PASSED`;
-  - `BLOCKED`;
-  - `MAX_ITERATIONS_REACHED`;
-  - `NEEDS_HUMAN`;
-- persistir motivo de parada.
+- atualizar Product Spec;
+- atualizar Workflow Contract;
+- atualizar Run State Model;
+- atualizar Agent Roles;
+- atualizar Usage;
+- atualizar Scope;
+- atualizar Loop Policy;
+- atualizar Roadmap;
+- revisar Out Of Scope;
+- revisar Current State;
+- reposicionar README;
+- marcar fluxo antigo Ask/Build/SWE como legado ou removivel.
 
-## v0.3 - Rastreabilidade E Governanca
+Resultado esperado:
 
-Objetivo: tornar cada run auditavel.
+```text
+A direcao do produto fica clara antes da reconstrucao tecnica.
+```
 
-Itens:
+## Fase 1 - Remocao Do SWE Como Fundacao
 
-- registrar plano, comandos, diff, review e resultado;
-- padronizar FINAL_REPORT com status, arquivos, comandos, validacoes e pendencias;
-- separar explicitamente chat, task e run;
-- padronizar artifacts/logs;
-- estruturar historico de execucao;
-- relacionar mensagens, execucoes, diffs e relatorio final;
-- impedir que resultados do executor substituam validacao do ForgeDesk.
-
-## v0.4 - UX Operacional
-
-Objetivo: melhorar operacao diaria sem mudar a arquitetura base.
+Objetivo: expulsar SWE do centro do projeto.
 
 Itens:
 
-- melhorar acompanhamento de execucao;
-- tornar status e erro visiveis;
-- expor comandos claros: Ask, Plan, Build, Review, Stop/Cancel;
-- exibir relatorio final;
-- separar visualmente respostas Ask de execucoes Build;
-- deixar claro quando uma acao pode alterar arquivos.
+- remover referencias que tratam SWE como fundacao;
+- remover fluxo principal baseado em `safe_run`;
+- remover ou isolar codigo que chama SWE diretamente;
+- aceitar quebra temporaria do fluxo Build antigo;
+- tratar SWE como referencia externa, nao como requisito;
+- mapear o que pode ser reaproveitado como padrao limpo;
+- eliminar testes que validam o contrato antigo como verdade principal.
 
-## v0.5 - Acionamento Remoto
+Resultado esperado:
 
-Objetivo: permitir triggers externos sem transformar a execucao em remota/descontrolada.
+```text
+ForgeDesk deixa de ser uma casca ao redor de SWE.
+```
+
+Criterio de sucesso:
+
+```text
+A pasta ou integracao SWE pode ser deletada sem invalidar a definicao do produto.
+```
+
+## Fase 2 - Task Como Unidade Central
+
+Objetivo: substituir Chat/Message/Execution como centro do produto.
 
 Itens:
 
-- Telegram, webhook ou email apenas como trigger;
-- execucao continua local;
-- comandos destrutivos continuam exigindo politica/aprovacao;
-- nenhum push, PR ou comando destrutivo deve ocorrer sem confirmacao explicita;
-- registrar origem do trigger.
+- definir Task como unidade principal;
+- definir relacao entre Task, projeto, mensagens e operacoes tecnicas;
+- definir Task.status;
+- definir diferenca entre Task.status e Execution.status;
+- definir ciclo de vida oficial da tarefa;
+- tratar chat como interface/contexto, nao como core.
+
+Estados conceituais:
+
+```text
+received
+qualifying
+briefing_ready
+planned
+decomposed
+executing
+reviewing
+fixing
+ready_for_delivery
+delivered
+blocked
+needs_human
+cancelled
+```
+
+Resultado esperado:
+
+```text
+Toda acao relevante passa a estar associada a uma tarefa.
+```
+
+## Fase 3 - Briefing E Gate 1
+
+Objetivo: impedir execucao de intencao vaga.
+
+Itens:
+
+- implementar qualificacao inicial;
+- definir perguntas dinamicas por tipo de tarefa;
+- consolidar briefing;
+- registrar escopo incluido e fora de escopo;
+- registrar criterios de aceite;
+- registrar decisoes pendentes;
+- decidir quando perguntar, planejar, bloquear ou seguir.
+
+Resultado esperado:
+
+```text
+Nenhuma tarefa ambigua entra em execucao autonoma sem qualificacao.
+```
+
+## Fase 4 - Gates E Planejamento
+
+Objetivo: transformar briefing em fluxo controlado.
+
+Itens:
+
+- formalizar gates;
+- definir GateDecision;
+- implementar plano tecnico de alto nivel;
+- avaliar risco e viabilidade;
+- definir quando decompor;
+- definir quando precisa de humano;
+- definir quando pode executar.
+
+Gates principais:
+
+```text
+Qualificacao
+Decomposicao
+Viabilidade e risco
+Estrategia de execucao
+Selecao de agentes
+Controle de escopo
+Validacao incremental
+Integracao final
+Review contra briefing
+Entrega
+Memoria
+```
+
+Resultado esperado:
+
+```text
+ForgeDesk passa a decidir o proximo passo da tarefa.
+```
+
+## Fase 5 - Agentes Proprios
+
+Objetivo: criar agentes baseados no fluxo do ForgeDesk, nao no SWE.
+
+Categorias:
+
+```text
+Control Agents
+Execution Agents
+External Executors
+```
+
+Control Agents:
+
+- Intake Agent;
+- Scope Agent;
+- Planner Agent;
+- Decomposer Agent;
+- Execution Coordinator;
+- Reviewer Agent;
+- Release Agent;
+- Memory Agent.
+
+Execution Agents:
+
+- Backend Builder;
+- Frontend Builder;
+- Database Builder;
+- Integration Builder;
+- QA/Test Builder;
+- DevOps/Config Builder;
+- Docs Builder;
+- Fix Agent.
+
+External Executors:
+
+- ferramentas chamadas pelos agentes;
+- runtimes locais;
+- providers LLM;
+- Git;
+- executor externo opcional.
+
+Resultado esperado:
+
+```text
+Agentes passam a ter papel, entrada, permissao, decisao e saida propria.
+```
+
+## Fase 6 - Execucao Coordenada
+
+Objetivo: executar tarefas por blocos internos sem expor complexidade ao usuario.
+
+Itens:
+
+- decompor tarefas grandes;
+- ordenar blocos por dependencia;
+- selecionar agentes por bloco;
+- executar incrementalmente;
+- validar bloco a bloco;
+- controlar desvio de escopo;
+- integrar resultado.
+
+Resultado esperado:
+
+```text
+O usuario ve uma tarefa; o ForgeDesk gerencia a complexidade interna.
+```
+
+## Fase 7 - Review, Fix E Loop Controlado
+
+Objetivo: garantir que execucao tecnica nao vire entrega automaticamente.
+
+Itens:
+
+- revisar contra briefing;
+- revisar contra plano;
+- validar criterios de aceite;
+- diferenciar execucao concluida de tarefa aprovada;
+- acionar fix apenas para falha objetiva;
+- respeitar limite de iteracoes;
+- bloquear quando necessario;
+- pedir humano quando necessario.
+
+Resultado esperado:
+
+```text
+Build concluido nao equivale a entrega aprovada.
+```
+
+## Fase 8 - Entrega, Release E Memoria
+
+Objetivo: fechar a tarefa com resultado consolidado.
+
+Itens:
+
+- gerar entrega final;
+- listar o que foi feito;
+- listar o que mudou;
+- listar validacoes;
+- listar pendencias;
+- registrar decisoes;
+- apoiar commit/PR/release conforme politica;
+- atualizar memoria de projeto.
+
+Resultado esperado:
+
+```text
+O usuario recebe uma conclusao unica, revisada e explicavel.
+```
+
+## Fase 9 - UX Operacional
+
+Objetivo: tornar a experiencia clara depois que o modelo de produto estiver correto.
+
+Itens:
+
+- exibir tarefa atual;
+- exibir briefing;
+- exibir estado da tarefa;
+- exibir decisoes pendentes;
+- exibir resumo dos gates;
+- esconder complexidade interna por padrao;
+- oferecer modo avancado/auditoria quando necessario;
+- reduzir exposicao de Ask/Build como botoes principais.
+
+Resultado esperado:
+
+```text
+A interface reflete o fluxo Task -> Briefing -> Gates -> Entrega.
+```
+
+## Fase 10 - Triggers Externos
+
+Objetivo: permitir entrada externa sem perder controle local.
+
+Itens:
+
+- Telegram, webhook, email ou celular como gatilho;
+- tarefa continua sendo conduzida pelo ForgeDesk;
+- execucao permanece controlada;
+- comandos destrutivos seguem exigindo politica/aprovacao;
+- origem do trigger e registrada.
+
+Resultado esperado:
+
+```text
+Entrada remota nao vira execucao remota descontrolada.
+```
+
+## Nao Priorizar Agora
+
+Nao priorizar ate o core estar correto:
+
+- dashboards avancados;
+- suporte multiusuario;
+- SaaS;
+- marketplace de agentes;
+- varias ferramentas externas integradas;
+- UI sofisticada;
+- triggers mobile;
+- PR automatico;
+- otimizacao visual;
+- compatibilidade total com o fluxo SWE antigo.
+
+## Regra De Decisao
+
+Quando houver conflito entre manter compatibilidade antiga e alinhar o produto novo, priorizar o produto novo.
+
+```text
+Produto correto > compatibilidade com prototipo antigo
+```

@@ -1,107 +1,235 @@
 # ForgeDesk Scope
 
-## O Que E O ForgeDesk
+Este documento define o escopo do ForgeDesk apos o realinhamento de produto.
 
-ForgeDesk e uma camada local de produto, orquestracao e governanca para desenvolvimento assistido por IA.
+A fonte de verdade deixa de ser o estado atual do codigo e passa a ser a direcao conceitual do produto. O codigo existente pode ser quebrado, removido ou reaproveitado quando estiver em conflito com esta direcao.
 
-No estado atual do repositorio, ForgeDesk e composto por:
+## Definicao
 
-- backend FastAPI em `backend/`;
-- frontend Next.js em `frontend/`;
-- persistencia PostgreSQL;
-- Docker Compose para subir banco, backend e frontend;
-- cadastro de projetos locais;
-- chats e mensagens persistidos;
-- modo Ask / Read-only;
-- modo Build via execucao `safe_run`;
-- integracao HTTP com SWE-AF para Build;
-- operacoes Git mediadas pelo backend.
+ForgeDesk e uma plataforma local de coordenacao tecnica com IA.
 
-ForgeDesk nao e apenas um agente de codigo. O papel do produto e decidir quando perguntar, planejar, executar, revisar, corrigir, registrar e expor o estado ao operador.
+O usuario entrega uma tarefa em linguagem natural. O ForgeDesk transforma essa intencao em briefing, aplica gates de decisao, coordena agentes, executa em blocos internos quando necessario, revisa contra o briefing aprovado e entrega uma conclusao consolidada.
+
+Fluxo-alvo:
+
+```text
+Tarefa -> Briefing -> Gates -> Agentes -> Execucao coordenada -> Review -> Entrega
+```
+
+## O Que O ForgeDesk Pretende Ser
+
+ForgeDesk pretende ser uma mesa de controle para trabalho tecnico assistido por IA.
+
+Ele deve:
+
+- receber tarefas em linguagem natural;
+- qualificar solicitacoes vagas antes de executar;
+- transformar intencao em briefing validado;
+- decompor tarefas grandes em blocos internos;
+- coordenar agentes de controle e agentes de execucao;
+- decidir quando avancar, perguntar, bloquear, revisar ou corrigir;
+- controlar executores externos, quando usados;
+- revisar resultado contra o briefing e o plano;
+- entregar um resultado unico e explicavel ao usuario;
+- registrar decisoes uteis para futuras tarefas.
+
+## Unidade Central
+
+A unidade central do produto e a `Task`.
+
+Nao e:
+
+- chat;
+- mensagem;
+- execucao;
+- Ask;
+- Build;
+- SWE;
+- provider;
+- comando Git.
+
+Esses elementos podem existir como interface, historico, operacao tecnica ou ferramenta interna, mas nao definem o produto.
 
 ## O Que O ForgeDesk Nao E
 
 ForgeDesk nao e:
 
-- substituto do SWE/SWE-AF;
-- clone de Archon, Cline, OpenHands ou Aider;
-- plataforma SaaS;
-- sistema multiusuario;
+- clone do SWE, OpenHands, Cline, Aider ou Codex;
+- uma IDE;
+- um chat com botoes de Ask/Build;
+- uma casca visual ao redor de um executor;
+- um framework generico de agentes;
+- SaaS multiusuario neste momento;
 - executor remoto aberto na internet;
-- hub para integrar varias ferramentas externas neste momento;
-- automacao livre para comandos destrutivos.
+- automacao livre para comandos destrutivos;
+- substituto de review, criterio tecnico ou decisao humana.
 
-O foco atual e estabilizar o produto local em cima do fluxo ja existente.
+## Escopo Principal Do Produto
 
-## Papel Do SWE/SWE-AF
+O escopo central inclui:
 
-O SWE/SWE-AF aparece no codigo como executor pesado de Build.
+### 1. Intake E Qualificacao
 
-Evidencia atual:
+ForgeDesk deve entender a intencao inicial e decidir se ha informacao suficiente para avancar.
 
-- `ExecutionService` cria execucoes `safe_run`.
-- `SweAfClient.create_safe_run` chama `/api/v1/execute/async/swe-planner.build`.
-- o frontend chama Build por meio de `create_execution=true`.
+Se faltar clareza, deve perguntar antes de executar.
 
-ForgeDesk deve orquestrar o SWE. O SWE nao deve decidir sozinho que uma tarefa acabou sem uma validacao/review controlada pelo ForgeDesk.
+### 2. Briefing
 
-## Papel Do OmniRoute
+ForgeDesk deve consolidar:
 
-OmniRoute aparece no repo como provider OpenAI-compatible para Ask / Read-only.
+- objetivo;
+- escopo incluido;
+- fora de escopo;
+- usuario afetado;
+- fluxo esperado;
+- regras e excecoes;
+- integracoes;
+- criterios de aceite;
+- riscos;
+- decisoes pendentes.
 
-Evidencia atual:
+O briefing e o contrato da tarefa.
 
-- `OMNIROUTE_BASE_URL`;
-- `OMNIROUTE_API_KEY`;
-- `DEFAULT_ASK_MODEL`;
-- `AskService` chama `/chat/completions` quando provider esta configurado.
+### 3. Gates
 
-OmniRoute nao e o orquestrador do ForgeDesk. Ele e um runtime/model provider para respostas de Ask.
+ForgeDesk deve controlar a passagem entre etapas.
 
-## ForgeDesk Versus Executor
+Gates principais:
 
-ForgeDesk controla:
+```text
+Qualificacao
+Decomposicao
+Viabilidade e risco
+Estrategia de execucao
+Selecao de agentes
+Controle de escopo
+Validacao incremental
+Integracao final
+Review contra briefing
+Entrega
+Memoria
+```
 
-- projetos;
-- chats;
-- mensagens;
-- escolha de modo;
-- estado da execucao;
-- integracao com backend, banco, Git e UI;
-- rastreabilidade esperada;
-- politica de loop.
+### 4. Agentes Proprios
 
-O executor controla:
+Os agentes devem nascer do fluxo do ForgeDesk, nao da estrutura de um executor externo.
 
-- execucao pesada de implementacao;
-- retorno de status remoto;
-- payload remoto da execucao.
+Categorias oficiais:
 
-O executor nao deve substituir o estado e a politica do ForgeDesk.
+```text
+Control Agents
+Execution Agents
+External Executors
+```
 
-## Escopo Do MVP
+Control Agents governam entendimento, escopo, plano, coordenacao, review, entrega e memoria.
 
-O MVP atual deve focar em:
+Execution Agents executam partes tecnicas especializadas.
 
-- fluxo local com Docker Compose;
-- Ask / Read-only como caminho rapido;
-- Build explicito para execucao SWE-AF;
-- persistencia de projetos, chats, mensagens e execucoes;
-- status de execucao visivel;
-- Git status/diff/commit/push/PR por backend com confirmacao;
-- documentacao clara do estado atual;
-- formalizacao incremental de PLAN, REVIEW, FIX e FINAL_REPORT.
+External Executors sao ferramentas subordinadas ao ForgeDesk.
+
+### 5. Execucao Coordenada
+
+ForgeDesk pode quebrar uma tarefa grande em blocos internos.
+
+O usuario nao precisa ver essa decomposicao como varias tarefas separadas. A decomposicao existe para qualidade, controle e reducao de risco.
+
+### 6. Review E Entrega
+
+Executor concluir uma operacao nao significa que a tarefa foi aprovada.
+
+Regra:
+
+```text
+Execution completed != Task delivered
+```
+
+A tarefa so e entregue depois de review contra briefing, criterios de aceite e pendencias.
+
+## SWE E Executores Externos
+
+SWE/SWE-AF deixa de ser fundacao do ForgeDesk.
+
+Ele pode ser usado como referencia temporaria ou fonte de padroes uteis, como:
+
+- execucao assincrona;
+- runtime em repositorio;
+- status e logs;
+- separacao entre request e resultado;
+- tratamento de erro;
+- retry controlado.
+
+O que nao deve ser copiado:
+
+- agente faz-tudo;
+- execucao antes de escopo;
+- `completed` como aprovado;
+- loop opaco;
+- acoplamento entre agente e ferramenta;
+- executor externo como centro do produto.
+
+Objetivo final:
+
+```text
+A pasta ou integracao SWE deve poder ser removida sem quebrar o core do ForgeDesk.
+```
+
+## OmniRoute E Providers
+
+Providers de modelo podem existir, mas nao sao o produto.
+
+Eles devem ser tratados como ferramentas para apoiar agentes, etapas read-only, planejamento, review ou execucao, conforme politica do ForgeDesk.
+
+Nenhum provider decide sozinho o ciclo de vida da tarefa.
+
+## Git E Release
+
+Git e parte do controle operacional, nao o centro do produto.
+
+Git pode apoiar:
+
+- status;
+- diff;
+- review;
+- entrega;
+- commit;
+- push;
+- PR.
+
+Acoes write exigem politica, contexto e confirmacao quando aplicavel.
+
+## Escopo Do Realinhamento Atual
+
+O realinhamento atual permite ruptura.
+
+E aceitavel:
+
+- remover dependencias SWE;
+- quebrar fluxo Ask/Build;
+- reescrever docs;
+- invalidar testes antigos;
+- substituir contratos antigos;
+- trocar a unidade central para Task;
+- tratar codigo atual como material reaproveitavel, nao fonte de verdade.
 
 ## Fora Do Escopo Por Enquanto
 
-Fora do MVP atual:
+Fora do escopo imediato:
 
-- varios executores concorrentes;
-- integracao obrigatoria com LangGraph, Langfuse, Activepieces, Cline, OpenHands ou Aider;
-- Telegram, WhatsApp e email como dependencia central;
-- dashboards avancados;
-- multiusuario;
 - SaaS;
-- execucao remota aberta;
-- PR automatico sem acao e confirmacao explicitas.
+- multiusuario;
+- mobile app;
+- Telegram/WhatsApp/email como fluxo principal;
+- marketplace de agentes;
+- varios executores concorrentes como requisito;
+- dashboards avancados;
+- automacao total de release sem aprovacao;
+- suporte generico a qualquer stack;
+- otimizacao visual antes do modelo de produto.
 
+## Regra Final
+
+ForgeDesk deve ser valorizado pelo controle que exerce sobre o trabalho tecnico, nao pela ferramenta externa que ele chama.
+
+Se um executor externo puder ser substituido sem destruir o ciclo da tarefa, a direcao esta correta.

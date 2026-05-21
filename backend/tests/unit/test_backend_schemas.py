@@ -1,113 +1,74 @@
 from app.core.config import Settings
 from app.core.errors import ConflictError, ExternalServiceError, NotFoundError, ValidationError
-from app.schemas.ask import AskRequest
-from app.schemas.common import ErrorCode, ErrorResponse, ExecutionMode
-from app.schemas.health import HealthResponse
-from app.schemas.message import CreateMessageRequest
-from pydantic import ValidationError as PydanticValidationError
+from app.schemas.common import ErrorCode, ErrorResponse
+from app.schemas.health import (
+    DiagnosticsCapabilities,
+    DiagnosticsProviders,
+    DiagnosticsResponse,
+    HealthResponse,
+    ProviderDiagnostics,
+)
+from app.schemas.task import (
+    CreateGateDecisionRequest,
+    CreateTaskBlockRequest,
+    CreateTaskExecutionPlanRequest,
+    CreateTaskRequest,
+    TaskResponse,
+)
 
 
 def test_health_schema_shape() -> None:
     payload = HealthResponse(
         status="ok",
         database={"status": "ok", "detail": None},
-        swe_af={
-            "status": "disabled",
-            "detail": "SWE health checks disabled by configuration.",
-            "control_plane": {
-                "status": "disabled",
-                "detail": "SWE health checks disabled by configuration.",
-            },
-            "planner": {
-                "status": "disabled",
-                "detail": "SWE health checks disabled by configuration.",
-            },
-            "fast": {
-                "status": "disabled",
-                "detail": "SWE health checks disabled by configuration.",
-            },
-        },
     )
 
     assert payload.model_dump() == {
         "status": "ok",
         "database": {"status": "ok", "detail": None},
-        "swe_af": {
-            "status": "disabled",
-            "detail": "SWE health checks disabled by configuration.",
-            "control_plane": {
-                "status": "disabled",
-                "detail": "SWE health checks disabled by configuration.",
-            },
-            "planner": {
-                "status": "disabled",
-                "detail": "SWE health checks disabled by configuration.",
-            },
-            "fast": {
-                "status": "disabled",
-                "detail": "SWE health checks disabled by configuration.",
-            },
-        },
     }
 
 
-def test_execution_mode_accepts_only_safe_run() -> None:
-    assert ExecutionMode.SAFE_RUN.value == "safe_run"
-
-    try:
-        ExecutionMode("plan")
-    except ValueError as exc:
-        assert "plan" in str(exc)
-    else:
-        raise AssertionError("ExecutionMode unexpectedly accepted a widened public mode")
-
-
-def test_create_message_request_requires_execution_when_requested() -> None:
-    try:
-        CreateMessageRequest(role="user", content="Ship it", create_execution=True)
-    except PydanticValidationError as exc:
-        assert "execution is required when create_execution is true" in str(exc)
-    else:
-        raise AssertionError("CreateMessageRequest accepted missing execution payload")
-
-
-def test_create_message_request_rejects_execution_without_flag() -> None:
-    try:
-        CreateMessageRequest(
-            role="user",
-            content="Ship it",
-            create_execution=False,
-            execution={"mode": "safe_run"},
-        )
-    except PydanticValidationError as exc:
-        assert "execution must be omitted when create_execution is false" in str(exc)
-    else:
-        raise AssertionError("CreateMessageRequest accepted execution payload without flag")
-
-
-def test_create_message_request_allows_safe_run_pairing() -> None:
-    payload = CreateMessageRequest(
-        role="user",
-        content="Ship it",
-        create_execution=True,
-        execution={"mode": "safe_run", "model": "omniroute/cx/gpt-5.4"},
+def test_diagnostics_schema_shape_is_safe() -> None:
+    payload = DiagnosticsResponse(
+        status="ok",
+        app_env="local",
+        database={"status": "ok", "detail": None},
+        providers=DiagnosticsProviders(
+            omniroute=ProviderDiagnostics(
+                configured=True,
+                base_url_configured=True,
+                credentials_configured=True,
+            )
+        ),
+        capabilities=DiagnosticsCapabilities(
+            agents_runtime=True,
+            execution_runtime=True,
+            git_runtime=False,
+            workers=False,
+            scheduler=False,
+        ),
     )
 
-    assert payload.execution is not None
-    assert payload.execution.mode is ExecutionMode.SAFE_RUN
-
-
-def test_ask_request_accepts_optional_files_and_model() -> None:
-    payload = AskRequest(
-        project_id="00000000-0000-0000-0000-000000000001",
-        prompt="Read README.md",
-        file_paths=["README.md"],
-        model="cx/gpt-5.4",
-    )
-
-    assert payload.prompt == "Read README.md"
-    assert payload.file_paths == ["README.md"]
-    assert payload.model == "cx/gpt-5.4"
+    assert payload.model_dump() == {
+        "status": "ok",
+        "app_env": "local",
+        "database": {"status": "ok", "detail": None},
+        "providers": {
+            "omniroute": {
+                "configured": True,
+                "base_url_configured": True,
+                "credentials_configured": True,
+            }
+        },
+        "capabilities": {
+            "agents_runtime": True,
+            "execution_runtime": True,
+            "git_runtime": False,
+            "workers": False,
+            "scheduler": False,
+        },
+    }
 
 
 def test_error_response_and_typed_errors_follow_contract() -> None:
@@ -122,23 +83,81 @@ def test_error_response_and_typed_errors_follow_contract() -> None:
 
 def test_settings_defaults_match_architecture_contract() -> None:
     settings = Settings(
+        _env_file=None,
         database_url="postgresql+asyncpg://user:pass@localhost/db",
-        omniroute_base_url=None,
-        omniroute_api_key=None,
     )
 
     assert settings.app_env == "local"
     assert settings.app_host == "127.0.0.1"
     assert settings.app_port == 9000
-    assert settings.swe_af_base_url == "http://localhost:8080"
-    assert settings.swe_planner_health_url == "http://localhost:8003/health"
-    assert settings.swe_fast_health_url == "http://localhost:8004/health"
-    assert settings.swe_health_enabled is True
-    assert settings.default_runtime == "open_code"
-    assert settings.default_model == "omniroute/cx/gpt-5.4"
-    assert settings.omniroute_base_url is None
-    assert settings.omniroute_api_key is None
-    assert settings.default_ask_model == "cx/gpt-5.4"
-    assert settings.ask_context_max_bytes == 24000
     assert settings.allowed_projects_root is None
     assert settings.backend_cors_origin == "http://localhost:3000"
+    assert settings.omniroute_base_url is None
+    assert settings.omniroute_api_key is None
+    assert settings.default_qualification_model
+
+
+def test_task_core_schemas_reject_execution_contract_values() -> None:
+    task = CreateTaskRequest(title="Core", original_request="Register a task.")
+    gate_decision = CreateGateDecisionRequest(
+        gate="qualification",
+        decision="ask_user",
+        questions="What is the acceptance criteria?",
+    )
+
+    assert task.title == "Core"
+    assert gate_decision.gate == "qualification"
+    assert gate_decision.decision == "ask_user"
+
+
+def test_decomposition_schema_allows_planned_blocks_without_execution_status() -> None:
+    block = CreateTaskBlockRequest(
+        title="Plan block",
+        description="Planning only.",
+        acceptance_criteria="Acceptance criteria recorded.",
+        status="planned",
+    )
+    gate_decision = CreateGateDecisionRequest(
+        gate="decomposition",
+        decision="continue",
+        reason="Blocks are ready for future planning.",
+    )
+
+    assert block.status == "planned"
+    assert gate_decision.gate == "decomposition"
+
+
+def test_execution_strategy_schema_allows_planning_status_without_runtime_status() -> None:
+    execution_plan = CreateTaskExecutionPlanRequest(
+        strategy_summary="Coordinate planning blocks in dependency order.",
+        required_agent_roles="future backend planner",
+        block_order="1. Map fields",
+        risk_notes="No relevant risks identified.",
+        status="ready",
+    )
+    gate_decision = CreateGateDecisionRequest(
+        gate="execution_strategy",
+        decision="continue",
+        reason="Strategy is ready as a future coordination plan.",
+    )
+
+    assert execution_plan.status == "ready"
+    assert gate_decision.gate == "execution_strategy"
+
+
+def test_task_response_allows_ready_for_briefing_without_execution_states() -> None:
+    from datetime import datetime, timezone
+    from uuid import uuid4
+
+    payload = TaskResponse(
+        id=uuid4(),
+        project_id=uuid4(),
+        title="Ready",
+        original_request="A clear request.",
+        status="ready_for_briefing",
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+        closed_at=None,
+    )
+
+    assert payload.status == "ready_for_briefing"

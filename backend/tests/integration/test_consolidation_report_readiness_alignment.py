@@ -10,8 +10,8 @@ def test_current_documentation_is_the_operational_readiness_source() -> None:
     workflow_contract = (REPO_ROOT / "docs" / "WORKFLOW_CONTRACT.md").read_text(encoding="utf-8")
 
     assert ".artifacts/plan/consolidation-report.md" not in current_state
-    assert "docs/CURRENT_STATE.md" in product_spec
-    assert "O codigo atual implementa Ask e Build" in workflow_contract
+    assert "nova fonte de verdade conceitual" in product_spec
+    assert "A unidade central do produto é a `Task`." in workflow_contract
 
 
 def test_removed_consolidation_artifact_is_not_required_for_readiness() -> None:

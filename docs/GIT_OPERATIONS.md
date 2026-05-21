@@ -1,106 +1,237 @@
 # Git Operations
 
-ForgeDesk executa Git e GitHub CLI pelo backend. O browser nao executa comandos locais.
+Este documento define o papel de Git no ForgeDesk apos o realinhamento de produto.
 
-## Rotas
+Estado atual do codigo: as rotas e paineis Git operacionais antigos foram
+arquivados em `legacy/old-chat-ask-git-runtime/`. O backend agora possui
+`GitDelivery` local controlado, subordinado a `PatchApplication` aplicada. Ele
+cria branch local e commit local dos paths aprovados, mas nao faz push, PR
+remoto, merge ou deploy.
 
-Read-only:
+Git continua sendo ferramenta operacional importante, mas nao e fluxo principal, nem substitui briefing, gates, review ou entrega.
 
-- `GET /projects/{project_id}/git/status`;
-- `GET /projects/{project_id}/git/diff`.
+## Principio
 
-Write com confirmacao:
+Git e subordinado a Task.
 
-- `POST /projects/{project_id}/git/commit`;
-- `POST /projects/{project_id}/git/pull-rebase`;
-- `POST /projects/{project_id}/git/push`;
-- `POST /projects/{project_id}/git/pr`.
+Acoes Git devem existir para apoiar:
 
-## Modelo De Seguranca
+- review;
+- auditoria;
+- entrega;
+- release;
+- integracao com repositorio.
 
-O backend:
+Git nao decide se uma tarefa esta pronta.
 
-- busca o projeto no banco;
-- valida `host_path`;
-- garante que o caminho e um repositorio Git;
-- executa apenas comandos permitidos;
-- retorna stdout, stderr, return code e metadados relevantes.
+Regra:
 
-O frontend:
-
-- chama apenas rotas HTTP;
-- exige confirmacao visual para acoes write;
-- mostra resultado do comando.
-
-## Comandos Read-only
-
-Status:
-
-```bash
-git status
+```text
+git clean != Task delivered
+commit created != Task approved
+PR opened != Task complete
 ```
 
-Diff:
+## Papel No Fluxo Alvo
 
-```bash
+No fluxo:
+
+```text
+Task -> Briefing -> Gates -> Agentes -> Execucao coordenada -> Review -> Entrega
+```
+
+Git aparece principalmente em:
+
+```text
+- validacao de estado do repositorio;
+- controle de diff;
+- review contra briefing;
+- preparacao de entrega;
+- commit/PR/release quando aprovado.
+```
+
+Implementado hoje:
+
+```http
+POST /patch-applications/{application_id}/git-deliveries
+GET /git-deliveries/{delivery_id}
+```
+
+Esse fluxo exige approval explicito, bloqueia contexto stale, bloqueia dirty
+paths fora do escopo da aplicacao e registra `GitDelivery`.
+
+## Read-only
+
+Operacoes read-only continuam permitidas apenas quando subordinadas a servicos
+especificos e nao como shell livre.
+
+Exemplos futuros alem do commit local ja implementado:
+
+```text
+git status
 git diff
 git diff --stat
+git log
+git branch
 ```
 
-Essas acoes nao devem alterar arquivos.
+Uso esperado:
 
-## Comandos Write
+- detectar alteracoes;
+- comparar resultado com briefing;
+- apoiar Reviewer Agent;
+- apoiar Release Agent;
+- registrar evidencias de entrega.
 
-Commit:
+## Write Actions
 
-```bash
-git commit -m "<message>"
-```
+Acoes write exigem politica, contexto, PatchApplication aplicada e confirmacao
+quando aplicavel.
 
-Pull rebase:
+Exemplos:
 
-```bash
+```text
+git commit
 git pull --rebase
-```
-
-Push:
-
-```bash
 git push
+gh pr create
 ```
 
-PR:
+Essas acoes nao devem ser acionadas apenas porque um executor terminou.
 
-```bash
-gh pr create --title "<title>" --body "<body>" --base "<base>"
+Condições minimas:
+
+- tarefa identificada;
+- briefing conhecido;
+- review concluido ou politica explicita;
+- risco avaliado;
+- operador confirmou quando necessario.
+
+## Relacao Com Agentes
+
+### Reviewer Agent
+
+Hoje nao usa Git. Futuramente podera usar Git read-only para:
+
+- analisar diff;
+- identificar arquivos alterados;
+- verificar desvio de escopo;
+- comparar alteracoes com briefing.
+
+Nao pode:
+
+- fazer commit;
+- abrir PR;
+- declarar entrega sem evidencia suficiente.
+
+### Release Agent
+
+Ainda nao existe. Futuramente podera preparar:
+
+- commit;
+- PR;
+- resumo de entrega;
+- informacao de branch;
+- recomendacao de release.
+
+Nao deve publicar sem politica ou confirmacao.
+
+### Execution Agents
+
+Ainda nao existem como agentes de escrita ampla. A alteracao atual ocorre via
+PatchApplication controlada; push/PR automaticos continuam bloqueados.
+
+## Rotas Ou Implementacoes Arquivadas
+
+O legado arquivado em `legacy/old-chat-ask-git-runtime/` continha rotas como:
+
+```text
+/projects/{project_id}/git/status
+/projects/{project_id}/git/diff
+/projects/{project_id}/git/commit
+/projects/{project_id}/git/pull-rebase
+/projects/{project_id}/git/push
+/projects/{project_id}/git/pr
 ```
 
-Cada rota write exige `confirm=true`.
+Essas rotas nao estao ativas no runtime atual. O endpoint ativo e o
+GitDelivery task/proposal/application-aware; qualquer reaproveitamento do legado
+precisa preservar essa subordinacao.
+
+O contrato novo nao e "Git por projeto/chat", e sim "Git como operacao associada a tarefa, review e release".
+
+## Confirmacao
+
+Write actions continuam exigindo confirmacao quando houver risco.
+
+Confirmacao deve ser ainda mais importante quando a acao:
+
+- altera historico;
+- envia codigo para remoto;
+- abre PR;
+- publica release;
+- afeta branch compartilhada;
+- depende de credencial;
+- pode sobrescrever alteracoes.
 
 ## GitHub CLI
 
-O Dockerfile do backend instala `gh`.
+GitHub CLI pode ser usado como ferramenta, mas nao deve ser dependencia conceitual do produto.
 
-Ainda assim, sucesso de PR depende de:
+Sucesso de PR depende de:
 
-- repo remoto configurado;
+- repo remoto;
 - branch adequada;
-- autenticacao do `gh`;
-- permissao no repositorio.
+- autenticacao;
+- permissao;
+- politica de release.
 
-ForgeDesk nao cria credenciais nem substitui auth local.
+ForgeDesk nao deve esconder falhas de auth ou permissao.
 
-## Relacao Com Ask E Build
+## O Que Registrar
 
-Ask:
+Operacoes Git relevantes devem registrar:
 
-- nao executa Git;
-- nao cria commit;
-- nao cria PR.
+```text
+task_id:
+operacao:
+comando:
+stdout:
+stderr:
+return_code:
+branch:
+arquivos_afetados:
+executed_at:
+confirmacao:
+```
 
-Build:
+Quando usadas em entrega, tambem devem registrar:
 
-- pode alterar arquivos pelo executor SWE-AF;
-- nao deve fazer push ou PR automaticamente.
+```text
+relacao_com_briefing:
+relacao_com_review:
+pendencias:
+```
 
-Git write continua sendo uma acao separada e confirmada pelo operador.
+## Fora Do Escopo
+
+Git Operations nao define:
+
+- fluxo de tarefa;
+- briefing;
+- estados da tarefa;
+- papel dos agentes;
+- runtime de execucao;
+- politica completa de release.
+
+Esses pontos pertencem aos documentos principais do ForgeDesk.
+
+## Regra Final
+
+Git e evidencia e mecanismo de entrega.
+
+A autoridade sobre a tarefa continua sendo:
+
+```text
+Task -> Briefing -> Gates -> Review -> Delivery
+```

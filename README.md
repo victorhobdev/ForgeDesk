@@ -1,65 +1,51 @@
 # ForgeDesk
 
-ForgeDesk is a local-first operator console for running a FastAPI backend, a Next.js frontend, PostgreSQL persistence, and SWE-AF-backed `safe_run` executions against repositories on your machine.
+ForgeDesk is being reset from an old chat/ask/git console into a local-first task orchestration platform.
 
-The current runnable slice supports:
+The official target direction is:
 
-- registering a local Git repository as a project
-- creating chats and messages for that project
-- asking fast read-only questions through Ask / Read-only
-- creating and refreshing `safe_run` executions through the backend
-- inspecting Git status and diff through backend routes
-- triggering backend-mediated `git commit`, `git pull --rebase`, `git push`, and `gh pr create` with explicit confirmation
+```text
+Task -> Briefing -> Gates -> Agents -> Coordinated execution -> Review -> Delivery
+```
 
-## Runtime Boundaries
+## Current State
 
-- The backend is the only process that talks to local Git, the `gh` CLI, the filesystem repository path, or SWE-AF HTTP endpoints.
-- The frontend only calls backend routes. UI actions for Git status, diff, commit, pull, push, and PR creation do not shell out locally from the browser.
-- Ask / Read-only is the default chat mode. It is prompt-first, only reads allowed text files inside the registered project path when context is supplied, persists the user prompt plus assistant answer, and never creates a SWE-AF execution.
-- If the Ask provider is not configured, the chat still records the Ask turn and the assistant reply is exactly `Ask provider is not configured.`.
-- Build is the explicit execution mode. It keeps using the existing SWE-AF `safe_run` execution flow and can change repository files.
-- `git push` and `gh pr create` are never auto-triggered. They only run after an explicit UI or API request with confirmation.
-- `git push` and `gh pr create` still require local authentication that is valid for your machine and repository. ForgeDesk does not bypass Git or GitHub credentials.
+The active runtime is a Task Core / Control Plane with a narrow Runtime Alpha. It contains:
 
-## Applications
+- FastAPI application shell;
+- PostgreSQL connection and Alembic migrations;
+- health endpoint;
+- Project registration as repository/context metadata;
+- Task, Briefing, TaskBlock and TaskExecutionPlan planning records;
+- GateDecision history and GateState current-gate tracking;
+- Task Context read model, TaskEvent audit visibility and basic idempotency;
+- provider/agent registry with `diagnostic_agent` and deterministic local `reviewer_agent`;
+- read-only health and diagnostics endpoints;
+- Runtime Alpha attempts/results/logs/artifacts for `read_only` diagnostic runs in a temp sandbox;
+- PatchProposal, PatchReview and PatchApplication with explicit approval, path guards, backup and rollback;
+- AgentAssignment/AgentConflict for sequential ownership and basic conflict prevention;
+- GitDelivery local branch/commit after controlled application;
+- read-only governed delivery lineage, allowlisted local checks, local GitDelivery rollback by revert commit, remote PR readiness/validation, controlled RemotePullRequest push, remote PR creation, read-only PR status sync, governed remote PR merge and guided delivery flow read model;
+- minimal Next.js Task Core UI.
 
-- `backend/`: FastAPI application package exposed as `from app.main import app`
-- `frontend/`: Next.js application package with the app entrypoint in `src/app`
-- `docs/SETUP.md`: local environment and startup instructions
-- `docs/USAGE.md`: operator workflow for projects, chats, executions, and runtime commands
-- `docs/GIT_OPERATIONS.md`: backend-mediated Git and PR behavior, confirmations, and auth expectations
+It does not currently implement shell/code execution, deploy, queues, workers, schedulers, provider-backed runtime agents or distributed multiagent execution. Runtime Alpha cannot write to the real working tree; writes only happen through the PatchApplication flow after explicit approval. Remote mutation is limited to explicit controlled push, create-pr and governed merge endpoints.
 
-## Quick Start
+`Task.status` is a macrostate. Current planning detail comes from GateState, TaskContext active gates and derived readiness. Readiness is informational, not authorization.
 
-For the full local Docker workflow, run:
+## Legacy Archives
+
+Archived code is reference material only and must not be imported by new runtime code:
+
+- `legacy/old-ask-build-swe/`: old Ask/Build/Execution/SWE-AF flow.
+- `legacy/old-chat-ask-git-runtime/`: old Chat/Message/Ask/Git operational shell.
+
+## Development
+
+The stack may not represent a usable product flow yet.
 
 ```bash
 docker compose up -d --build
 ```
-
-The Compose backend runs database migrations before starting FastAPI.
-
-When registering a project through the UI while using Docker Compose, use the Compose-safe mounted path on both fields. For this repository, the concrete value is `/host-projects/ForgeDesk` for both `host_path` and `container_path`:
-
-- `host_path`: `/host-projects/ForgeDesk`
-- `container_path`: `/host-projects/ForgeDesk`
-
-For any other repository mounted into the same parent directory, keep the same pattern:
-
-- `host_path`: `/host-projects/NOME_DO_PROJETO`
-- `container_path`: `/host-projects/NOME_DO_PROJETO`
-
-This Compose-safe registration pattern matters because the backend resolves project paths from inside the container namespace. Do not paste a direct Windows path, such as `C:\Users\Vitinho\Desktop\Projetos\ForgeDesk`, when the backend is running in Docker Compose. Windows paths only work when the backend is running directly on Windows outside Docker.
-
-Ask / Read-only uses an OpenAI-compatible OmniRoute endpoint from the backend. Ask is the default, read-only mode and never creates a SWE-AF execution. Build is the explicit mode that creates a backend-managed `safe_run` execution and can change repository files. In Docker Compose, set:
-
-```bash
-OMNIROUTE_BASE_URL=http://host.docker.internal:20128/v1
-OMNIROUTE_API_KEY=your-key
-DEFAULT_ASK_MODEL=cx/gpt-5.4
-```
-
-If `OMNIROUTE_API_KEY` is not configured, Ask still succeeds as a chat turn and the assistant reply is `Ask provider is not configured.`. Build remains available.
 
 For split local development outside Docker:
 
@@ -70,34 +56,20 @@ For split local development outside Docker:
 5. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000` from `backend/`.
 6. Start the frontend with `pnpm --dir frontend dev`.
 
-## Common Commands
-
-- Database migrations: `alembic upgrade head`
-- Backend server: `uvicorn app.main:app --host 127.0.0.1 --port 8000`
-- Backend test dependencies: `python -m pip install -e 'backend[dev]'`
-- Backend tests: `pytest backend/tests`
-- Frontend install: `pnpm --dir frontend install`
-- Frontend dev server: `pnpm --dir frontend dev`
-- Frontend tests: `pnpm --dir frontend test -- --runInBand`
-- Frontend build: `pnpm --dir frontend build`
-- Local stack with containers: `docker compose up`
-- Repository inspection concept used by the app: `git status`
-- Pull request creation command executed by the backend: `gh pr create`
-
 ## Documentation
 
-- See `docs/CURRENT_STATE.md` for the inspected implementation state and real gaps.
-- See `docs/FORGEDESK_SCOPE.md` for product boundaries and MVP scope.
-- See `docs/FORGEDESK_ROADMAP.md` for the phased roadmap.
-- See `docs/WORKFLOW_CONTRACT.md` for the official Ask/Plan/Build/Review/Fix/Final Report contract.
-- See `docs/RUN_STATE_MODEL.md` for the target run state model.
-- See `docs/LOOP_POLICY.md` for controlled review/test/fix loop rules.
-- See `docs/AGENT_ROLES.md` for the logical MVP agent roles.
-- See `docs/OUT_OF_SCOPE.md` for explicit non-goals.
-- See `docs/SETUP.md` for environment files, PostgreSQL setup, and exact startup commands.
-- See `docs/USAGE.md` for the end-to-end local operator flow.
-- See `docs/GIT_OPERATIONS.md` for the Git route surface, explicit confirmation rules, and authentication caveats.
-
-## Frontend Package Management
-
-The frontend uses pnpm. `frontend/pnpm-lock.yaml` is versioned as the dependency contract, while `node_modules/` and `.next/` are generated locally and must not be committed.
+- `docs/FORGEDESK_PRODUCT_SPEC.md` is the product source of truth.
+- `docs/WORKFLOW_CONTRACT.md` defines Task, Briefing, Gates, Agents, Review, and Delivery contracts.
+- `docs/CURRENT_STATE.md` tracks the real implementation state and gaps.
+- `docs/RUNTIME_ALPHA_CONTRACT.md` defines the current read-only sandboxed runtime.
+- `docs/EXECUTION_PLANE_CONTRACT.md` defines the broader future Execution Plane beyond Runtime Alpha.
+- `docs/APPROVAL_GATE_CONTRACT.md` defines execution approval eligibility without execution runtime.
+- `docs/EXECUTION_OPERATION_MODEL.md` defines execution request/operation intent and Runtime Alpha attempt boundaries.
+- `docs/DRY_RUN_EXECUTION_PLANNER.md` defines dry-run previews that list future steps and blockers without executing.
+- `docs/TOOL_PERMISSION_MATRIX.md` defines tool permissions; only `read_only` is allowed in Runtime Alpha.
+- `docs/PRE_EXECUTION_REVIEW_CHECKLIST.md` defines the checklist before any future runtime milestone.
+- `docs/PROVIDER_AGENT_REGISTRY.md` documents the provider/agent registry skeleton.
+- `docs/OPERATIONS_OBSERVABILITY.md` documents health, diagnostics and safe operational logs.
+- `docs/PATCH_PROPOSAL_CONTRACT.md`, `docs/PATCH_APPLICATION_CONTRACT.md`, `docs/AGENT_COORDINATION_CONTRACT.md` and `docs/GIT_DELIVERY_CONTRACT.md` document the controlled change and local delivery flow.
+- `docs/GOVERNED_DELIVERY_LINEAGE.md`, `docs/LOCAL_CHECKS_CONTRACT.md` and `docs/REMOTE_PR_READINESS_CONTRACT.md` document the read-only lineage, allowlisted checks and remote PR readiness preview.
+- `docs/AUDIT_RETENTION_POLICY.md` defines the alpha retention policy for critical audit records.

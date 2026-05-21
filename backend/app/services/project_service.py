@@ -31,7 +31,6 @@ class ProjectService:
             container_path=self.path_service.ensure_container_path_present(data.container_path),
             repo_url=data.repo_url,
             default_branch=data.default_branch,
-            default_model=data.default_model,
             description=data.description,
         )
 

@@ -1,16 +1,7 @@
 const { spawnSync } = require('node:child_process');
 
 const allTestFiles = [
-  'tests/api.test.ts',
-  'tests/api-contracts.test.ts',
-  'tests/types.test.ts',
-  'tests/page.test.tsx',
-  'tests/chat-workflow.test.tsx',
-  'tests/execution-git-panel.test.tsx',
-  'tests/page-shell.test.tsx',
-  'tests/ask-build-mode-boundary.test.tsx',
-  'tests/project-chat-git-shell-selection.test.tsx',
-  'tests/homepage-contracts.test.tsx',
+  'tests/all.test.cjs',
 ];
 
 const args = [];

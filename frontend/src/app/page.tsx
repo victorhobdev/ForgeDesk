@@ -1,30 +1,28 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { ChatPanel } from '@/components/chat-panel';
-import { ExecutionPanel } from '@/components/execution-panel';
-import { GitPanel } from '@/components/git-panel';
 import { ProjectPanel } from '@/components/project-panel';
+import { TaskCorePanel, TaskDetailPanel } from '@/components/task-core-panel';
 import { apiClient } from '@/lib/api';
 import type {
-  AskResponse,
-  Chat,
-  CreateAskInput,
-  CreateChatInput,
-  CreateMessageInput,
+  Briefing,
+  CreateBriefingInput,
+  CreateGateDecisionInput,
   CreateProjectInput,
-  Execution,
-  GitCommandResponse,
-  GitCommitInput,
-  GitCreatePrInput,
-  GitDiffResponse,
-  GitPullRebaseInput,
-  GitPushInput,
-  GitStatusResponse,
+  CreateTaskBlockInput,
+  CreateTaskExecutionPlanInput,
+  CreateTaskInput,
+  GateDecision,
+  GuidedDeliveryFlow,
+  GovernedDeliveryLineage,
   HealthResponse,
-  Message,
   Project,
+  Task,
+  TaskBlock,
+  TaskContext,
+  TaskEvent,
+  TaskExecutionPlan,
 } from '@/lib/types';
 
 type Loadable<T> = {
@@ -49,40 +47,32 @@ function getErrorMessage(error: unknown): string {
   return 'Request failed.';
 }
 
-/* ===== Workflow step calculation ===== */
-function computeActiveStep(
-  selectedProject: Project | null,
-  selectedChat: Chat | null,
-  executions: Execution[],
-): number {
-  if (!selectedProject) return 0;
-  if (!selectedChat) return 1;
-  if (executions.length === 0) return 2;
-  const latest = executions[0];
-  if (!latest) return 2;
-  const status = latest.status;
-  if (status === 'running' || status === 'submitted' || status === 'queued' || status === 'created') return 3;
-  if (status === 'completed' || status === 'succeeded') return 4;
-  return 3;
-}
-
-const STEPS = ['Project', 'Chat', 'Compose', 'Execute', 'Review', 'Git'];
-
 export default function HomePage() {
   const [health, setHealth] = useState<Loadable<HealthResponse | null>>(createLoadable<HealthResponse | null>(null));
   const [projects, setProjects] = useState<Loadable<Project[]>>(createLoadable<Project[]>([]));
+  const [tasks, setTasks] = useState<Loadable<Task[]>>(createLoadable<Task[]>([]));
+  const [briefing, setBriefing] = useState<Loadable<Briefing | null>>(createLoadable<Briefing | null>(null));
+  const [taskBlocks, setTaskBlocks] = useState<Loadable<TaskBlock[]>>(createLoadable<TaskBlock[]>([]));
+  const [executionPlan, setExecutionPlan] = useState<Loadable<TaskExecutionPlan | null>>(
+    createLoadable<TaskExecutionPlan | null>(null),
+  );
+  const [gateDecisions, setGateDecisions] = useState<Loadable<GateDecision[]>>(createLoadable<GateDecision[]>([]));
+  const [taskContext, setTaskContext] = useState<Loadable<TaskContext | null>>(createLoadable<TaskContext | null>(null));
+  const [taskEvents, setTaskEvents] = useState<Loadable<TaskEvent[]>>(createLoadable<TaskEvent[]>([]));
+  const [governedDeliveryLineage, setGovernedDeliveryLineage] = useState<Loadable<GovernedDeliveryLineage | null>>(
+    createLoadable<GovernedDeliveryLineage | null>(null),
+  );
+  const [guidedDeliveryFlow, setGuidedDeliveryFlow] = useState<Loadable<GuidedDeliveryFlow | null>>(
+    createLoadable<GuidedDeliveryFlow | null>(null),
+  );
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [chats, setChats] = useState<Loadable<Chat[]>>(createLoadable<Chat[]>([]));
-  const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Loadable<Message[]>>(createLoadable<Message[]>([]));
-  const [executions, setExecutions] = useState<Loadable<Execution[]>>(createLoadable<Execution[]>([]));
-  const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null);
-  const [gitStatus, setGitStatus] = useState<Loadable<GitStatusResponse | null>>(createLoadable<GitStatusResponse | null>(null));
-  const [gitDiff, setGitDiff] = useState<Loadable<GitDiffResponse | null>>(createLoadable<GitDiffResponse | null>(null));
-  const [gitCommandResult, setGitCommandResult] = useState<GitCommandResponse | null>(null);
-  const [chatActionError, setChatActionError] = useState<string | null>(null);
-  const [executionActionError, setExecutionActionError] = useState<string | null>(null);
-  const [gitActionError, setGitActionError] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [projectActionError, setProjectActionError] = useState<string | null>(null);
+  const [taskActionError, setTaskActionError] = useState<string | null>(null);
+  const [briefingActionError, setBriefingActionError] = useState<string | null>(null);
+  const [taskBlockActionError, setTaskBlockActionError] = useState<string | null>(null);
+  const [executionPlanActionError, setExecutionPlanActionError] = useState<string | null>(null);
+  const [gateDecisionActionError, setGateDecisionActionError] = useState<string | null>(null);
 
   useEffect(() => {
     void loadHealth();
@@ -90,34 +80,37 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    setSelectedChatId(null);
-    setSelectedExecutionId(null);
-    setMessages(createLoadable<Message[]>([]));
-    setExecutions(createLoadable<Execution[]>([]));
-    setGitStatus(createLoadable<GitStatusResponse | null>(null));
-    setGitDiff(createLoadable<GitDiffResponse | null>(null));
-    setGitCommandResult(null);
-
-    if (selectedProjectId) {
-      void loadChats(selectedProjectId);
-      void loadGit(selectedProjectId);
+    if (!selectedProjectId) {
+      setTasks(createLoadable<Task[]>([]));
+      setSelectedTaskId(null);
       return;
     }
 
-    setChats(createLoadable<Chat[]>([]));
+    void loadTasks(selectedProjectId);
   }, [selectedProjectId]);
 
   useEffect(() => {
-    if (selectedChatId) {
-      void loadMessages(selectedChatId);
-      void loadExecutions(selectedChatId);
+    if (!selectedTaskId) {
+      setBriefing(createLoadable<Briefing | null>(null));
+      setTaskBlocks(createLoadable<TaskBlock[]>([]));
+      setExecutionPlan(createLoadable<TaskExecutionPlan | null>(null));
+      setGateDecisions(createLoadable<GateDecision[]>([]));
+      setTaskContext(createLoadable<TaskContext | null>(null));
+      setTaskEvents(createLoadable<TaskEvent[]>([]));
+      setGovernedDeliveryLineage(createLoadable<GovernedDeliveryLineage | null>(null));
+      setGuidedDeliveryFlow(createLoadable<GuidedDeliveryFlow | null>(null));
       return;
     }
 
-    setMessages(createLoadable<Message[]>([]));
-    setExecutions(createLoadable<Execution[]>([]));
-    setSelectedExecutionId(null);
-  }, [selectedChatId]);
+    void loadBriefing(selectedTaskId);
+    void loadTaskBlocks(selectedTaskId);
+    void loadExecutionPlan(selectedTaskId);
+    void loadGateDecisions(selectedTaskId);
+    void loadTaskContext(selectedTaskId);
+    void loadTaskEvents(selectedTaskId);
+    void loadGovernedDeliveryLineage(selectedTaskId);
+    void loadGuidedDeliveryFlow(selectedTaskId);
+  }, [selectedTaskId]);
 
   async function loadHealth() {
     setHealth((current) => ({ ...current, isLoading: true, error: null }));
@@ -139,338 +132,420 @@ export default function HomePage() {
 
       const selectedId = nextSelectedProjectId ?? selectedProjectId;
       const hasSelectedProject = selectedId ? response.some((project) => project.id === selectedId) : false;
-      const resolvedProjectId = hasSelectedProject ? selectedId : response[0]?.id ?? null;
-      setSelectedProjectId(resolvedProjectId);
+      setSelectedProjectId(hasSelectedProject ? selectedId : response[0]?.id ?? null);
     } catch (error) {
       setProjects({ data: [], isLoading: false, error: getErrorMessage(error) });
     }
   }
 
+  async function loadTasks(projectId: string, nextSelectedTaskId?: string | null) {
+    setTasks((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.listTasks(projectId);
+      setTasks({ data: response, isLoading: false, error: null });
+
+      const selectedId = nextSelectedTaskId ?? selectedTaskId;
+      const hasSelectedTask = selectedId ? response.some((task) => task.id === selectedId) : false;
+      setSelectedTaskId(hasSelectedTask ? selectedId : response[0]?.id ?? null);
+    } catch (error) {
+      setTasks({ data: [], isLoading: false, error: getErrorMessage(error) });
+      setSelectedTaskId(null);
+    }
+  }
+
+  async function loadBriefing(taskId: string) {
+    setBriefing((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.getBriefing(taskId);
+      setBriefing({ data: response, isLoading: false, error: null });
+    } catch (error) {
+      const status = typeof error === 'object' && error && 'status' in error ? error.status : null;
+      setBriefing({
+        data: null,
+        isLoading: false,
+        error: status === 404 ? null : getErrorMessage(error),
+      });
+    }
+  }
+
+  async function loadGateDecisions(taskId: string) {
+    setGateDecisions((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.listGateDecisions(taskId);
+      setGateDecisions({ data: response, isLoading: false, error: null });
+    } catch (error) {
+      setGateDecisions({ data: [], isLoading: false, error: getErrorMessage(error) });
+    }
+  }
+
+  async function loadTaskContext(taskId: string) {
+    setTaskContext((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.getTaskContext(taskId);
+      setTaskContext({ data: response, isLoading: false, error: null });
+    } catch (error) {
+      setTaskContext({ data: null, isLoading: false, error: getErrorMessage(error) });
+    }
+  }
+
+  async function loadTaskEvents(taskId: string) {
+    setTaskEvents((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.listTaskEvents(taskId);
+      setTaskEvents({ data: response, isLoading: false, error: null });
+    } catch (error) {
+      setTaskEvents({ data: [], isLoading: false, error: getErrorMessage(error) });
+    }
+  }
+
+  async function loadGovernedDeliveryLineage(taskId: string) {
+    setGovernedDeliveryLineage((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.getGovernedDeliveryLineage(taskId);
+      setGovernedDeliveryLineage({ data: response, isLoading: false, error: null });
+    } catch (error) {
+      setGovernedDeliveryLineage({ data: null, isLoading: false, error: getErrorMessage(error) });
+    }
+  }
+
+  async function loadGuidedDeliveryFlow(taskId: string) {
+    setGuidedDeliveryFlow((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.getGuidedDeliveryFlow(taskId);
+      setGuidedDeliveryFlow({ data: response, isLoading: false, error: null });
+    } catch (error) {
+      setGuidedDeliveryFlow({ data: null, isLoading: false, error: getErrorMessage(error) });
+    }
+  }
+
+  async function loadTaskBlocks(taskId: string) {
+    setTaskBlocks((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.listTaskBlocks(taskId);
+      setTaskBlocks({ data: response, isLoading: false, error: null });
+    } catch (error) {
+      setTaskBlocks({ data: [], isLoading: false, error: getErrorMessage(error) });
+    }
+  }
+
+  async function loadExecutionPlan(taskId: string) {
+    setExecutionPlan((current) => ({ ...current, isLoading: true, error: null }));
+
+    try {
+      const response = await apiClient.getExecutionPlan(taskId);
+      setExecutionPlan({ data: response, isLoading: false, error: null });
+    } catch (error) {
+      const status = typeof error === 'object' && error && 'status' in error ? error.status : null;
+      setExecutionPlan({
+        data: null,
+        isLoading: false,
+        error: status === 404 ? null : getErrorMessage(error),
+      });
+    }
+  }
+
+  async function refreshTask(taskId: string) {
+    const task = await apiClient.getTask(taskId);
+    setTasks((current) => ({
+      ...current,
+      data: current.data.map((candidate) => candidate.id === task.id ? task : candidate),
+    }));
+  }
+
+  async function refreshTaskVisibility(taskId: string) {
+    await Promise.all([
+      loadTaskContext(taskId),
+      loadTaskEvents(taskId),
+      loadGovernedDeliveryLineage(taskId),
+      loadGuidedDeliveryFlow(taskId),
+    ]);
+  }
+
   async function handleCreateProject(input: CreateProjectInput) {
-    setChatActionError(null);
-    setExecutionActionError(null);
-    setGitActionError(null);
+    setProjectActionError(null);
 
     try {
       const project = await apiClient.createProject(input);
       await loadProjects(project.id);
     } catch (error) {
-      setChatActionError(getErrorMessage(error));
+      setProjectActionError(getErrorMessage(error));
     }
   }
 
-  async function loadChats(projectId: string, nextSelectedChatId?: string | null) {
-    setChats((current) => ({ ...current, isLoading: true, error: null }));
+  async function handleCreateTask(input: CreateTaskInput) {
+    if (!selectedProjectId) return;
+    setTaskActionError(null);
 
     try {
-      const response = await apiClient.listChats(projectId);
-      setChats({ data: response, isLoading: false, error: null });
-
-      const selectedId = nextSelectedChatId ?? selectedChatId;
-      const hasSelectedChat = selectedId ? response.some((chat) => chat.id === selectedId) : false;
-      const resolvedChatId = hasSelectedChat ? selectedId : response[0]?.id ?? null;
-      setSelectedChatId(resolvedChatId);
+      const task = await apiClient.createTask(selectedProjectId, input);
+      await loadTasks(selectedProjectId, task.id);
     } catch (error) {
-      setChats({ data: [], isLoading: false, error: getErrorMessage(error) });
+      setTaskActionError(getErrorMessage(error));
     }
   }
 
-  async function handleCreateChat(projectId: string, input: CreateChatInput) {
-    setChatActionError(null);
+  async function handleCreateBriefing(input: CreateBriefingInput) {
+    if (!selectedTaskId) return;
+    setBriefingActionError(null);
 
     try {
-      const chat = await apiClient.createChat(projectId, input);
-      await loadChats(projectId, chat.id);
+      const createdBriefing = await apiClient.createBriefing(selectedTaskId, input);
+      setBriefing({ data: createdBriefing, isLoading: false, error: null });
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      setChatActionError(getErrorMessage(error));
+      setBriefingActionError(getErrorMessage(error));
     }
   }
 
-  async function handleAsk(chatId: string, input: CreateAskInput): Promise<AskResponse> {
-    setChatActionError(null);
+  async function handleUpdateBriefing(input: CreateBriefingInput) {
+    if (!selectedTaskId) return;
+    setBriefingActionError(null);
 
     try {
-      const response = await apiClient.ask(chatId, input);
-      await loadMessages(chatId);
-      return response;
+      const updatedBriefing = await apiClient.updateBriefing(selectedTaskId, input);
+      setBriefing({ data: updatedBriefing, isLoading: false, error: null });
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      const message = getErrorMessage(error);
-      setChatActionError(message);
-      throw error;
+      setBriefingActionError(getErrorMessage(error));
     }
   }
 
-  async function loadMessages(chatId: string) {
-    setMessages((current) => ({ ...current, isLoading: true, error: null }));
+  async function handleValidateBriefing() {
+    if (!selectedTaskId) return;
+    setGateDecisionActionError(null);
 
     try {
-      const response = await apiClient.listMessages(chatId);
-      setMessages({ data: response, isLoading: false, error: null });
+      const result = await apiClient.validateBriefing(selectedTaskId);
+      setTasks((current) => ({
+        ...current,
+        data: current.data.map((task) => task.id === result.task.id ? result.task : task),
+      }));
+      await loadGateDecisions(selectedTaskId);
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      setMessages({ data: [], isLoading: false, error: getErrorMessage(error) });
+      setGateDecisionActionError(getErrorMessage(error));
     }
   }
 
-  async function loadExecutions(chatId: string, nextSelectedExecutionId?: string | null) {
-    setExecutions((current) => ({ ...current, isLoading: true, error: null }));
+  async function handleCreateTaskBlock(input: CreateTaskBlockInput) {
+    if (!selectedTaskId) return;
+    setTaskBlockActionError(null);
 
     try {
-      const response = await apiClient.listChatExecutions(chatId);
-      setExecutions({ data: response, isLoading: false, error: null });
-
-      const selectedId = nextSelectedExecutionId ?? selectedExecutionId;
-      const hasSelectedExecution = selectedId ? response.some((execution) => execution.id === selectedId) : false;
-      const resolvedExecutionId = hasSelectedExecution ? selectedId : response[0]?.id ?? null;
-      setSelectedExecutionId(resolvedExecutionId);
+      await apiClient.createTaskBlock(selectedTaskId, input);
+      await loadTaskBlocks(selectedTaskId);
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      setExecutions({ data: [], isLoading: false, error: getErrorMessage(error) });
+      setTaskBlockActionError(getErrorMessage(error));
     }
   }
 
-  async function handleCreateMessage(chatId: string, input: CreateMessageInput) {
-    setChatActionError(null);
-    setExecutionActionError(null);
+  async function handleValidateDecomposition() {
+    if (!selectedTaskId) return;
+    setGateDecisionActionError(null);
 
     try {
-      const response = await apiClient.createMessage(chatId, input);
-      await loadMessages(chatId);
-
-      if (input.create_execution || response.execution) {
-        await loadExecutions(chatId, response.execution?.id ?? null);
-      }
+      const result = await apiClient.validateDecomposition(selectedTaskId);
+      setTasks((current) => ({
+        ...current,
+        data: current.data.map((task) => task.id === result.task.id ? result.task : task),
+      }));
+      await loadGateDecisions(selectedTaskId);
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      const message = getErrorMessage(error);
-
-      if (input.create_execution) {
-        setExecutionActionError(message);
-        return;
-      }
-
-      setChatActionError(message);
+      setGateDecisionActionError(getErrorMessage(error));
     }
   }
 
-  async function handleRefreshExecution(executionId: string) {
-    if (!selectedChatId) {
-      return;
-    }
-
-    setExecutionActionError(null);
+  async function handleCreateExecutionPlan(input: CreateTaskExecutionPlanInput) {
+    if (!selectedTaskId) return;
+    setExecutionPlanActionError(null);
 
     try {
-      await apiClient.refreshExecution(executionId);
-      await loadExecutions(selectedChatId, executionId);
+      const createdExecutionPlan = await apiClient.createExecutionPlan(selectedTaskId, input);
+      setExecutionPlan({ data: createdExecutionPlan, isLoading: false, error: null });
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      setExecutionActionError(getErrorMessage(error));
+      setExecutionPlanActionError(getErrorMessage(error));
     }
   }
 
-  async function loadGit(projectId: string) {
-    setGitStatus((current) => ({ ...current, isLoading: true, error: null }));
-    setGitDiff((current) => ({ ...current, isLoading: true, error: null }));
+  async function handleUpdateExecutionPlan(input: CreateTaskExecutionPlanInput) {
+    if (!selectedTaskId) return;
+    setExecutionPlanActionError(null);
 
     try {
-      const [status, diff] = await Promise.all([apiClient.getGitStatus(projectId), apiClient.getGitDiff(projectId)]);
-      setGitStatus({ data: status, isLoading: false, error: null });
-      setGitDiff({ data: diff, isLoading: false, error: null });
+      const updatedExecutionPlan = await apiClient.updateExecutionPlan(selectedTaskId, input);
+      setExecutionPlan({ data: updatedExecutionPlan, isLoading: false, error: null });
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      const message = getErrorMessage(error);
-      setGitStatus({ data: null, isLoading: false, error: message });
-      setGitDiff({ data: null, isLoading: false, error: message });
+      setExecutionPlanActionError(getErrorMessage(error));
     }
   }
 
-  async function handleCommit(projectId: string, input: GitCommitInput) {
-    setGitActionError(null);
+  async function handleValidateExecutionStrategy() {
+    if (!selectedTaskId) return;
+    setGateDecisionActionError(null);
 
     try {
-      const result = await apiClient.commitGit(projectId, input);
-      setGitCommandResult(result);
-      await loadGit(projectId);
+      const result = await apiClient.validateExecutionStrategy(selectedTaskId);
+      setTasks((current) => ({
+        ...current,
+        data: current.data.map((task) => task.id === result.task.id ? result.task : task),
+      }));
+      await loadGateDecisions(selectedTaskId);
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      setGitActionError(getErrorMessage(error));
+      setGateDecisionActionError(getErrorMessage(error));
     }
   }
 
-  async function handlePullRebase(projectId: string, input: GitPullRebaseInput) {
-    setGitActionError(null);
+  async function handleCreateGateDecision(input: CreateGateDecisionInput) {
+    if (!selectedTaskId) return;
+    setGateDecisionActionError(null);
 
     try {
-      const result = await apiClient.pullRebaseGit(projectId, input);
-      setGitCommandResult(result);
-      await loadGit(projectId);
+      await apiClient.createGateDecision(selectedTaskId, input);
+      await loadGateDecisions(selectedTaskId);
+      await refreshTask(selectedTaskId);
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      setGitActionError(getErrorMessage(error));
+      setGateDecisionActionError(getErrorMessage(error));
     }
   }
 
-  async function handlePush(projectId: string, input: GitPushInput) {
-    setGitActionError(null);
+  async function handleQualifyTask() {
+    if (!selectedTaskId) return;
+    setGateDecisionActionError(null);
 
     try {
-      const result = await apiClient.pushGit(projectId, input);
-      setGitCommandResult(result);
-      await loadGit(projectId);
+      const result = await apiClient.qualifyTask(selectedTaskId);
+      setTasks((current) => ({
+        ...current,
+        data: current.data.map((task) => task.id === result.task.id ? result.task : task),
+      }));
+      await loadGateDecisions(selectedTaskId);
+      await refreshTaskVisibility(selectedTaskId);
     } catch (error) {
-      setGitActionError(getErrorMessage(error));
+      setGateDecisionActionError(getErrorMessage(error));
     }
   }
 
-  async function handleCreatePullRequest(projectId: string, input: GitCreatePrInput) {
-    setGitActionError(null);
-
-    try {
-      const result = await apiClient.createPullRequest(projectId, input);
-      setGitCommandResult(result);
-      await loadGit(projectId);
-    } catch (error) {
-      setGitActionError(getErrorMessage(error));
-    }
+  async function handleRefreshGuidedDeliveryFlow() {
+    if (!selectedTaskId) return;
+    await loadGuidedDeliveryFlow(selectedTaskId);
   }
 
-  const selectedProject = projects.data.find((project) => project.id === selectedProjectId) || null;
-  const selectedChat = chats.data.find((chat) => chat.id === selectedChatId) || null;
-  const combinedExecutionError = executionActionError || executions.error;
-  const combinedGitError = gitActionError || gitStatus.error || gitDiff.error;
+  async function handleRefreshRemotePrStatus(remotePrId: string) {
+    if (!selectedTaskId) return;
 
-  /* Health badges */
-  const dbStatus = health.data?.database.status ?? (health.isLoading ? '…' : '?');
-  const sweStatus = health.data?.swe_af.status ?? (health.isLoading ? '…' : '?');
-  const apiStatus = health.data ? 'ok' : (health.isLoading ? '…' : (health.error ? 'error' : '?'));
+    await apiClient.refreshRemotePullRequestStatus(remotePrId);
+    await refreshTaskVisibility(selectedTaskId);
+  }
 
-  function badgeCls(s: string) {
-    if (s === 'ok') return 'badge badge--ok';
-    if (s === 'error') return 'badge badge--error';
+  const dbStatus = health.data?.database.status ?? (health.isLoading ? '...' : '?');
+  const apiStatus = health.data ? 'ok' : (health.isLoading ? '...' : (health.error ? 'error' : '?'));
+
+  function badgeCls(status: string) {
+    if (status === 'ok') return 'badge badge--ok';
+    if (status === 'error') return 'badge badge--error';
     return 'badge badge--neutral';
   }
 
-  const activeStep = computeActiveStep(selectedProject, selectedChat, executions.data);
+  const selectedProject = selectedProjectId
+    ? projects.data.find((project) => project.id === selectedProjectId) ?? null
+    : null;
+  const selectedTask = selectedTaskId
+    ? tasks.data.find((task) => task.id === selectedTaskId) ?? null
+    : null;
 
   return (
     <main className="app-shell">
-      {/* ===== TOP BAR ===== */}
       <div className="topbar">
         <span className="topbar__brand">ForgeDesk</span>
         <span className="topbar__sep" />
         <div className="topbar__badges">
           <span className={badgeCls(dbStatus)}>DB: {dbStatus.toUpperCase()}</span>
-          <span className={badgeCls(sweStatus)}>SWE-AF: {sweStatus.toUpperCase()}</span>
           <span className={badgeCls(apiStatus)}>API: {apiStatus.toUpperCase()}</span>
         </div>
-        <div className="topbar__pills">
-          {selectedProject ? (
-            <span className="pill pill--active">{selectedProject.name}</span>
-          ) : null}
-          {selectedChat ? (
-            <span className="pill pill--active">{selectedChat.title}</span>
-          ) : null}
-        </div>
-        <span className="topbar__sep" />
-        <div className="topbar__operator">
-          <div className="topbar__avatar">OP</div>
-          <span>Operator-01</span>
-        </div>
       </div>
 
-      {/* ===== SUBTITLE BAR ===== */}
       <div className="subbar">
-        <h1 className="subbar__title">ForgeDesk Operator Console</h1>
-        <span>Orchestrate projects, chats, safe-runs, and Git operations</span>
+        <h1 className="subbar__title">ForgeDesk Task Core</h1>
+        <span>Task Core ativo. Runtime Alpha e delivery local governado estão em modo controlado.</span>
       </div>
 
-      {/* ===== WORKFLOW STEPPER ===== */}
-      <div className="stepper" aria-label="Workflow steps">
-        {STEPS.map((step, i) => {
-          const cls = i < activeStep ? 'stepper__step stepper__step--done'
-            : i === activeStep ? 'stepper__step stepper__step--active'
-            : 'stepper__step stepper__step--future';
-          return (
-            <React.Fragment key={step}>
-              {i > 0 ? <span className="stepper__arrow">▸</span> : null}
-              <span className={cls}>
-                <span className="stepper__dot" />
-                {step}
-              </span>
-            </React.Fragment>
-          );
-        })}
-      </div>
-
-      {/* ===== 3-COLUMN DESKTOP ===== */}
       <div className="desktop">
-        {/* LEFT SIDEBAR */}
         <div className="col col--left">
           <ProjectPanel
             projects={projects.data}
             selectedProjectId={selectedProjectId}
             isLoading={projects.isLoading}
-            error={projects.error}
+            error={projectActionError || projects.error}
             onSelectProject={(projectId) => setSelectedProjectId(projectId)}
             onCreateProject={handleCreateProject}
           />
-
-          <ChatPanel
-            projectId={selectedProjectId}
-            projectName={selectedProject?.name ?? null}
-            chats={chats.data}
-            selectedChatId={selectedChatId}
-            selectedChatTitle={selectedChat?.title ?? null}
-            messages={[]}
-            isLoadingChats={chats.isLoading}
-            isLoadingMessages={false}
-            error={chatActionError || chats.error}
-            onSelectChat={(chatId) => setSelectedChatId(chatId)}
-            onCreateChat={handleCreateChat}
-            onCreateMessage={handleCreateMessage}
-            showChatManagement
-            showConversation={false}
-          />
         </div>
 
-        {/* CENTER: CONVERSATION + COMPOSER */}
         <div className="col col--center">
-          <ChatPanel
-            projectId={selectedProjectId}
-            projectName={selectedProject?.name ?? null}
-            chats={chats.data}
-            selectedChatId={selectedChatId}
-            selectedChatTitle={selectedChat?.title ?? null}
-            messages={messages.data}
-            isLoadingChats={false}
-            isLoadingMessages={messages.isLoading}
-            error={chatActionError || messages.error}
-            onSelectChat={(chatId) => setSelectedChatId(chatId)}
-            onCreateChat={handleCreateChat}
-            onCreateMessage={handleCreateMessage}
-            onAsk={handleAsk}
-            showChatManagement={false}
-            showConversation
+          <TaskCorePanel
+            project={selectedProject}
+            tasks={tasks.data}
+            selectedTaskId={selectedTaskId}
+            isLoading={tasks.isLoading}
+            error={taskActionError || tasks.error}
+            onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+            onCreateTask={handleCreateTask}
           />
         </div>
 
-        {/* RIGHT INSPECTORS */}
         <div className="col col--right">
-          <ExecutionPanel
-            executions={executions.data}
-            selectedExecutionId={selectedExecutionId}
-            isLoading={executions.isLoading}
-            error={combinedExecutionError}
-            onSelectExecution={(executionId) => setSelectedExecutionId(executionId)}
-            onRefreshExecution={handleRefreshExecution}
-          />
-
-          <GitPanel
-            projectId={selectedProjectId}
-            status={gitStatus.data}
-            diff={gitDiff.data}
-            commandResult={gitCommandResult}
-            isLoading={gitStatus.isLoading || gitDiff.isLoading}
-            error={combinedGitError}
-            onRefresh={loadGit}
-            onCommit={handleCommit}
-            onPullRebase={handlePullRebase}
-            onPush={handlePush}
-            onCreatePullRequest={handleCreatePullRequest}
+          <TaskDetailPanel
+            task={selectedTask}
+            briefing={briefing.data}
+            taskBlocks={taskBlocks.data}
+            executionPlan={executionPlan.data}
+            gateDecisions={gateDecisions.data}
+            taskContext={taskContext.data}
+            taskEvents={taskEvents.data}
+            governedDeliveryLineage={governedDeliveryLineage.data}
+            guidedDeliveryFlow={guidedDeliveryFlow.data}
+            isBriefingLoading={briefing.isLoading}
+            isTaskBlocksLoading={taskBlocks.isLoading}
+            isExecutionPlanLoading={executionPlan.isLoading}
+            isGateDecisionsLoading={gateDecisions.isLoading}
+            isTaskContextLoading={taskContext.isLoading}
+            isTaskEventsLoading={taskEvents.isLoading}
+            isGovernedDeliveryLineageLoading={governedDeliveryLineage.isLoading}
+            isGuidedDeliveryFlowLoading={guidedDeliveryFlow.isLoading}
+            briefingError={briefingActionError || briefing.error}
+            taskBlockError={taskBlockActionError || taskBlocks.error}
+            executionPlanError={executionPlanActionError || executionPlan.error}
+            gateDecisionError={gateDecisionActionError || gateDecisions.error}
+            taskContextError={taskContext.error}
+            taskEventsError={taskEvents.error}
+            governedDeliveryLineageError={governedDeliveryLineage.error}
+            guidedDeliveryFlowError={guidedDeliveryFlow.error}
+            onQualifyTask={handleQualifyTask}
+            onCreateBriefing={handleCreateBriefing}
+            onUpdateBriefing={handleUpdateBriefing}
+            onValidateBriefing={handleValidateBriefing}
+            onCreateTaskBlock={handleCreateTaskBlock}
+            onValidateDecomposition={handleValidateDecomposition}
+            onCreateExecutionPlan={handleCreateExecutionPlan}
+            onUpdateExecutionPlan={handleUpdateExecutionPlan}
+            onValidateExecutionStrategy={handleValidateExecutionStrategy}
+            onCreateGateDecision={handleCreateGateDecision}
+            onRefreshGuidedDeliveryFlow={handleRefreshGuidedDeliveryFlow}
+            onRefreshRemotePrStatus={handleRefreshRemotePrStatus}
           />
         </div>
       </div>

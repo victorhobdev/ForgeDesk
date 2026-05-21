@@ -1,164 +1,420 @@
 # Usage
 
-Este documento descreve o uso operacional atual do ForgeDesk.
+Este documento descreve a experiencia alvo de uso do ForgeDesk apos o realinhamento do produto.
 
-Para estado real, consulte `docs/CURRENT_STATE.md`. Para contrato futuro de fluxo, consulte `docs/WORKFLOW_CONTRACT.md`.
+A documentacao anterior descrevia o uso operacional baseado em `Project -> Chat -> Ask/Build -> Execution -> Git`. Esse fluxo foi arquivado em `legacy/` e nao participa mais do runtime ativo. Durante a transicao, o produto pode ficar incompleto ou quebrado ate o core centrado em tarefa ser reconstruido.
 
-## Fluxo Atual
+## Principio De Uso
 
-1. Start PostgreSQL, then run `alembic upgrade head`.
-2. Start the backend with `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
-3. Start the frontend with `pnpm --dir frontend dev`.
-4. Register a local repository as a project with the Compose-safe path `/host-projects/ForgeDesk` when the backend runs in Docker Compose.
-5. Create a chat for that project.
-6. Use Ask / Read-only for quick questions, or switch to Build for an explicit `safe_run` execution.
-7. Refresh execution state from the backend.
-8. Inspect backend-mediated Git status and diff.
-9. If needed, confirm backend write actions for commit, pull rebase, push, or PR creation.
+O usuario nao opera o ForgeDesk escolhendo diretamente entre Ask e Build como fluxo principal.
 
-In Docker Compose, register both `host_path` and `container_path` with the mounted container path. For ForgeDesk itself, that means `/host-projects/ForgeDesk` in both fields. Do not paste a direct Windows host path in that mode; Windows paths only work when the backend is running outside Docker because the backend container cannot resolve raw `C:\...` paths.
+O usuario entrega uma intencao em linguagem natural. O ForgeDesk decide o proximo passo.
 
-## Starting The App
+Fluxo alvo:
 
-Resumo operacional:
+```text
+Tarefa -> Briefing -> Gates -> Execucao coordenada -> Review -> Entrega
+```
 
-1. Subir a stack local.
-2. Cadastrar um projeto.
-3. Criar ou selecionar um chat.
-4. Usar Ask / Read-only para perguntas rapidas.
-5. Usar Build para execucao SWE-AF `safe_run`.
-6. Acompanhar status em Executions.
-7. Conferir Git status/diff.
-8. Fazer commit, push ou PR somente com confirmacao explicita.
+O objetivo do ForgeDesk e transformar uma solicitacao natural em uma tarefa tecnicamente conduzida, com escopo claro, execucao controlada, revisao objetiva e entrega consolidada.
 
-## Projetos
+## Experiencia Do Usuario
 
-Um projeto representa um repositorio local validado pelo backend.
+O uso esperado comeca com uma tarefa.
 
-Campos principais:
+Exemplo:
 
-- `name`;
-- `host_path`;
-- `container_path`;
-- `repo_url`;
-- `default_branch`;
-- `default_model`;
-- `description`.
+```text
+Quero adicionar rastreamento de pacotes dos Correios.
+```
 
-No Docker Compose, use `/host-projects/...` para `host_path` e `container_path`.
+O ForgeDesk deve avaliar a tarefa e decidir uma das acoes:
 
-## Chats
+```text
+- perguntar mais para fechar escopo;
+- consolidar briefing;
+- gerar plano tecnico;
+- decompor internamente a execucao;
+- acionar agentes;
+- pedir aprovacao humana;
+- bloquear por risco ou inviabilidade;
+- entregar resultado final.
+```
 
-Chats agrupam mensagens e execucoes por projeto.
+O usuario nao precisa saber quantos agentes, blocos internos ou executores foram usados. Essa complexidade pertence ao ForgeDesk.
 
-If you use Compose for the full stack, prefer `docker compose up -d --build` so the backend, frontend, and database all start with the current images.
+## Fluxo Principal
 
-Frontend dependencies are managed with pnpm. Keep `frontend/pnpm-lock.yaml` versioned, and do not commit generated `node_modules/` or `.next/` directories.
+### 1. Selecionar Ou Registrar Projeto
 
-O frontend separa:
+O projeto representa o repositorio onde o trabalho sera conduzido.
 
-- selecao/criacao de projeto;
-- selecao/criacao de chat;
-- timeline de mensagens;
-- composicao Ask/Build;
-- painel de execucoes;
-- painel Git.
+O usuario deve selecionar ou registrar um projeto antes de abrir uma tarefa. O projeto fornece contexto, arquivos, historico, padroes e limites para os agentes.
 
-## Ask / Read-only
+### 2. Criar Uma Tarefa
 
-Ask e o modo padrao.
+A tarefa e a unidade central do ForgeDesk.
 
-Use para:
+Uma tarefa nasce de uma mensagem natural do usuario, mas nao deve ser tratada como apenas uma mensagem de chat.
 
-- perguntar sobre o projeto;
-- pedir explicacao;
-- diagnosticar sem alterar arquivos;
-- obter orientacao rapida.
+Exemplos de tarefa:
 
-Garantias atuais:
+```text
+Adicionar rastreamento de pacotes dos Correios.
 
-- nao cria execucao SWE-AF;
-- nao chama `swe-planner.build`;
-- nao executa Git;
-- nao faz commit, push ou PR;
-- salva mensagem do usuario e resposta do assistente.
+Corrigir erro de validacao no cadastro de clientes.
 
-Estado atual importante:
+Criar tela administrativa para gerenciar cupons.
 
-- A project stores a local repository path that the backend validates before Git actions are allowed.
-- A chat groups operator messages and execution history for that project.
-- Ask / Read-only is the default chat mode. It is a prompt-first, read-only path that can optionally read safe text files inside the registered project, stores the user prompt plus assistant response, and does not create a SWE-AF execution.
-- If the Ask provider is not configured, the chat still records the Ask turn and the assistant response is exactly `Ask provider is not configured.`.
-- Build is the explicit execution mode. It keeps using the existing `safe_run` SWE-AF execution flow. It is slower and can modify files.
-- Execution creation for this slice is limited to `safe_run` through backend routes.
-- SWE-AF integration is backend-only. The browser never calls SWE-AF directly.
-- backend aceita `file_paths` opcionais;
-- UI atual envia os arquivos relativos informados no campo simples de contexto;
-- o campo de contexto inicia com `README.md`;
-- se OmniRoute nao estiver configurado, o backend persiste resposta indicando provider ausente com `provider: null`.
+Revisar por que o fluxo de login falha em producao.
+```
 
-The operator flow is intentionally ordered as: project -> chat -> message -> Ask or Build -> status/result -> Git.
+### 3. Qualificacao Inicial
 
-## Build / `safe_run`
+O ForgeDesk avalia se a tarefa esta clara o suficiente.
 
-Build e o modo explicito para execucao pesada.
+Se estiver vaga, o sistema faz perguntas.
 
-Use quando:
+Exemplo:
 
-- a tarefa pode alterar codigo;
-- o usuario quer implementacao/correcao real;
-- SWE-AF deve ser acionado.
+```text
+Antes de planejar a execucao, preciso fechar algumas decisoes:
 
-Comportamento atual:
+1. O rastreamento sera apenas dos Correios ou deve considerar outras transportadoras?
+2. Quem visualizara o rastreamento: cliente, administrador ou ambos?
+3. O codigo de rastreio sera cadastrado manualmente ou vira de outro sistema?
+4. A primeira versao precisa mostrar apenas status atual ou historico completo?
+5. Deve haver notificacao quando o status mudar?
+```
 
-- cria mensagem do usuario;
-- cria registro em `executions`;
-- chama SWE-AF via `/api/v1/execute/async/swe-planner.build`;
-- usa `project.container_path` como repo path do executor;
-- persiste status, payload remoto, erro e resumo quando disponiveis.
+Regra:
 
-## Executions
+```text
+O ForgeDesk nao inicia execucao autonoma sobre uma intencao vaga.
+```
 
-O painel Executions mostra apenas Build.
+### 4. Briefing
 
-Status persistidos atualmente:
+Quando as informacoes forem suficientes, o ForgeDesk consolida o briefing.
 
-- `created`;
-- `submitted`;
-- `queued`;
-- `running`;
-- `completed`;
-- `failed`;
-- `cancelled`;
-- `unknown`.
+O briefing deve deixar claro:
 
-Ask aparece na timeline de mensagens, nao no painel Executions.
+```text
+- objetivo;
+- escopo incluido;
+- fora de escopo;
+- usuarios afetados;
+- regras e excecoes;
+- integracoes;
+- criterios de aceite;
+- pendencias;
+- riscos conhecidos.
+```
 
-## Git
+O briefing e o contrato da tarefa. As etapas seguintes devem respeitar esse contrato.
 
-O painel Git chama rotas backend.
+### 5. Gates
 
-Read-only:
+O ForgeDesk usa gates para decidir se a tarefa pode avancar.
 
+Gates principais:
+
+```text
+1. Qualificacao
+2. Decomposicao
+3. Viabilidade e risco
+4. Estrategia de execucao
+5. Selecao de agentes
+6. Controle de desvio de escopo
+7. Validacao incremental
+8. Integracao final
+9. Review contra briefing
+10. Entrega e relatorio
+11. Memoria de decisao
+```
+
+Os gates sao internos ao ForgeDesk. O usuario so deve ser interrompido quando houver ambiguidade, risco, decisao de produto, bloqueio ou aprovacao necessaria.
+
+### 6. Decomposicao Interna
+
+Tarefas grandes nao devem ser executadas como um unico bloco.
+
+O ForgeDesk pode dividir a tarefa internamente em partes menores, por exemplo:
+
+```text
+- modelagem de dados;
+- backend;
+- frontend;
+- integracao externa;
+- tratamento de erro;
+- testes;
+- documentacao;
+- review;
+- entrega.
+```
+
+Essa divisao e operacional. O usuario continua acompanhando uma unica tarefa.
+
+### 7. Execucao Coordenada
+
+O ForgeDesk escolhe quais agentes devem atuar.
+
+Exemplos de agentes possiveis:
+
+```text
+- Intake Agent;
+- Scope Agent;
+- Planner Agent;
+- Decomposer Agent;
+- Execution Coordinator;
+- Backend Builder;
+- Frontend Builder;
+- Database Builder;
+- Integration Builder;
+- QA/Test Builder;
+- Reviewer Agent;
+- Fix Agent;
+- Release Agent;
+- Memory Agent.
+```
+
+O usuario nao precisa escolher esses agentes manualmente no fluxo comum. A selecao pertence ao ForgeDesk.
+
+### 8. Review
+
+A conclusao de uma execucao tecnica nao significa que a tarefa foi aprovada.
+
+Regra:
+
+```text
+Execution completed != Task approved
+```
+
+O ForgeDesk deve revisar o resultado contra:
+
+```text
+- briefing;
+- plano;
+- criterios de aceite;
+- diff;
+- validacoes;
+- riscos;
+- pendencias.
+```
+
+Se houver falha objetiva, o ForgeDesk pode acionar correcao ou pedir decisao humana.
+
+### 9. Entrega
+
+A entrega deve ser consolidada.
+
+O usuario deve receber um resumo objetivo:
+
+```text
+- o que foi feito;
+- o que foi alterado;
+- o que foi validado;
+- o que ficou fora do escopo;
+- pendencias;
+- bloqueios, se houver;
+- proxima acao recomendada.
+```
+
+O ForgeDesk pode ter executado varios blocos internamente, mas a experiencia final deve ser uma conclusao unica da tarefa.
+
+## O Que O Usuario Deve Ver
+
+O usuario deve ver:
+
+```text
+- tarefa atual;
+- perguntas de escopo quando necessarias;
+- briefing consolidado;
+- plano resumido;
+- estado da tarefa;
+- bloqueios ou decisoes pendentes;
+- resultado final.
+```
+
+O usuario nao precisa ver por padrao:
+
+```text
+- cada sub-bloco interno;
+- detalhes de handoff entre agentes;
+- logs extensos;
+- selecao tecnica de executor;
+- repeticoes internas de fix/review;
+- tentativa individual de cada agente.
+```
+
+Esses detalhes podem existir em modo avancado, auditoria ou debug.
+
+## Estados Visiveis Da Tarefa
+
+Estados conceituais da tarefa:
+
+```text
+received
+qualifying
+briefing_ready
+planned
+executing
+reviewing
+fixing
+ready_for_delivery
+delivered
+blocked
+needs_human
+cancelled
+```
+
+Esses estados representam o ciclo da tarefa, nao o status de uma execucao tecnica isolada.
+
+## Ask E Build No Novo Fluxo
+
+Ask e Build deixam de ser o caminho principal da experiencia do usuario.
+
+Eles podem continuar existindo como mecanismos internos ou modo avancado.
+
+### Ask
+
+Ask pode ser usado internamente para:
+
+```text
+- intake;
+- entendimento inicial;
+- leitura de contexto;
+- analise read-only;
+- apoio ao planejamento.
+```
+
+Ask nao deve ser apresentado como decisao principal do usuario no fluxo comum.
+
+### Build
+
+Build deixa de significar "o usuario escolheu executar".
+
+Build passa a ser uma etapa tecnica acionada pelo ForgeDesk quando:
+
+```text
+- o briefing esta suficiente;
+- o plano permite execucao;
+- os gates necessarios foram aprovados;
+- os riscos foram aceitos;
+- os agentes apropriados foram selecionados.
+```
+
+## Git E Release
+
+Acoes Git permanecem subordinadas ao fluxo da tarefa.
+
+Read-only pode apoiar review e entrega:
+
+```text
 - status;
-- diff.
+- diff;
+- arquivos alterados.
+```
 
-Write com confirmacao:
+Write actions exigem politica e confirmacao quando aplicavel:
 
+```text
 - commit;
-- pull rebase;
+- pull/rebase;
 - push;
-- PR via `gh pr create`.
+- PR;
+- publish/release.
+```
 
-Nenhuma acao Git write deve ser automatica por Ask ou Build.
+Nenhuma acao de release deve ocorrer apenas porque um executor terminou.
 
-## Modos Planejados
+## SWE E Executores Externos
 
-Os modos abaixo estao no contrato/roadmap, mas nao aparecem como endpoints ou estados persistidos no codigo atual:
+SWE ou qualquer executor externo nao e o produto.
 
-- PLAN;
-- REVIEW;
-- FIX;
-- FINAL_REPORT padronizado.
+Executores externos podem ser usados como ferramentas subordinadas ao ForgeDesk, mas nao controlam:
 
-Consulte `docs/WORKFLOW_CONTRACT.md`, `docs/RUN_STATE_MODEL.md` e `docs/LOOP_POLICY.md`.
+```text
+- ciclo de vida da tarefa;
+- briefing;
+- gates;
+- aprovacao final;
+- entrega;
+- memoria de decisao.
+```
+
+Durante o realinhamento, dependencias antigas de SWE podem ser removidas ou quebradas. Isso e aceitavel se o objetivo for reconstruir o core do ForgeDesk em torno de tarefa, briefing, gates e agentes proprios.
+
+## Exemplo Completo
+
+Entrada:
+
+```text
+Quero adicionar rastreamento de pacotes dos Correios.
+```
+
+ForgeDesk:
+
+```text
+1. Detecta tarefa ampla.
+2. Pergunta sobre escopo.
+3. Consolida briefing.
+4. Define se e MVP ou versao completa.
+5. Decompoe internamente.
+6. Escolhe agentes necessarios.
+7. Executa por blocos.
+8. Revisa contra briefing.
+9. Corrige se necessario.
+10. Entrega resumo final.
+```
+
+Entrega esperada:
+
+```text
+Funcionalidade de rastreamento implementada e revisada.
+
+Incluido:
+- cadastro de codigo de rastreio no pedido;
+- consulta de status;
+- exibicao do historico basico;
+- tratamento de codigo invalido;
+- tratamento de falha externa.
+
+Fora do escopo:
+- notificacoes automaticas;
+- outras transportadoras.
+
+Validacoes:
+- pedido com codigo valido;
+- pedido sem codigo;
+- codigo invalido;
+- indisponibilidade do servico externo.
+
+Proxima acao:
+validar fluxo em ambiente local/homologacao.
+```
+
+## Regras De Uso
+
+- O usuario fornece objetivo, nao microgerencia agentes.
+- O ForgeDesk pergunta quando o escopo estiver incompleto.
+- O ForgeDesk pode decompor internamente sem expor complexidade.
+- O ForgeDesk nao executa tarefas vagas.
+- O ForgeDesk nao confunde execucao concluida com tarefa aprovada.
+- O ForgeDesk entrega uma conclusao consolidada.
+- O ForgeDesk registra decisoes uteis para tarefas futuras.
+
+## Fora Do Escopo Deste Documento
+
+Este documento nao define:
+
+- comandos de setup;
+- schema de banco;
+- endpoints;
+- prompts;
+- UI final;
+- implementacao dos agentes;
+- runtime definitivo;
+- estrategia de migracao do codigo antigo.
+
+Esses pontos devem ser tratados em documentos proprios.

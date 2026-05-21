@@ -98,7 +98,7 @@ export function ProjectPanel({
           />
           <button
             type="submit"
-            className="git__btn git__btn--primary"
+            className="inline-form__submit"
             disabled={isSubmitting}
           >
             {isSubmitting ? 'Creating…' : 'Create project'}
